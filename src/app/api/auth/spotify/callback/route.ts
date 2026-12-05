@@ -1,0 +1,49 @@
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { db } from "@/lib/db";
+import { appUrl } from "@/lib/google";
+import { loadMusicTaste } from "@/lib/music/service";
+import { saveSpotifyConnection } from "@/lib/music/store";
+import { getSession } from "@/lib/session";
+import { exchangeSpotifyCode, SpotifyNotAllowlisted } from "@/lib/spotify";
+
+function backToMusic(status?: string) {
+  return NextResponse.redirect(`${appUrl()}/music${status ? `?spotify=${encodeURIComponent(status)}` : ""}`);
+}
+
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  const cookieStore = await cookies();
+  const expectedState = cookieStore.get("buddy_spotify_state")?.value;
+  cookieStore.set("buddy_spotify_state", "", { path: "/", maxAge: 0 });
+
+  const { userId } = await getSession();
+  if (!userId) return NextResponse.redirect(`${appUrl()}/`);
+
+  // e.g. access_denied when the user clicks Cancel on Spotify's consent screen.
+  if (url.searchParams.get("error")) return backToMusic("denied");
+  if (!code || !state || state !== expectedState) return backToMusic("invalid_state");
+
+  try {
+    const spotify = await exchangeSpotifyCode(code);
+    await saveSpotifyConnection(db, userId, {
+      spotifyUserId: spotify.spotifyUserId,
+      refreshToken: spotify.refreshToken,
+      scopes: spotify.scopes,
+    });
+  } catch (error) {
+    if (error instanceof SpotifyNotAllowlisted) return backToMusic("not_allowlisted");
+    console.error("Connecting Spotify failed", error);
+    return backToMusic("error");
+  }
+
+  // Read the artists right away so the music page has them; a failure here is not fatal.
+  try {
+    await loadMusicTaste(db, userId, { force: true });
+  } catch (error) {
+    console.error("First Spotify read failed", error);
+  }
+  return backToMusic();
+}

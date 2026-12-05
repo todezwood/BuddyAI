@@ -1,0 +1,61 @@
+import "server-only";
+import type { Db } from "@/lib/db";
+import { fetchMusicTaste, SpotifyNotAllowlisted, SpotifyReconnectNeeded } from "@/lib/spotify";
+import { getUpcomingMusicEvents } from "@/lib/events/store";
+import { MUSIC_WINDOW_DAYS, refreshCityMusicEvents } from "@/lib/events/ingest";
+import { matchConcerts, type ConcertMatch } from "./match";
+import type { TasteArtist } from "./taste";
+import {
+  deleteSpotifyData,
+  getMusicTaste,
+  getSpotifyConnection,
+  saveMusicTaste,
+  updateSpotifyRefreshToken,
+} from "./store";
+
+const DAY = 24 * 60 * 60 * 1000;
+
+export type TasteState =
+  | { status: "not_connected" }
+  | { status: "reconnect" }
+  | { status: "not_allowlisted" }
+  | { status: "ok"; taste: { artists: TasteArtist[]; fetchedAt: Date } };
+
+// Returns the user's Spotify artists, re-reading Spotify at most once a day.
+export async function loadMusicTaste(db: Db, userId: string, { force = false } = {}): Promise<TasteState> {
+  const connection = await getSpotifyConnection(db, userId);
+  if (!connection) return { status: "not_connected" };
+
+  const cached = await getMusicTaste(db, userId);
+  if (cached && !force && Date.now() - cached.fetchedAt.getTime() < DAY) {
+    return { status: "ok", taste: cached };
+  }
+
+  try {
+    const { artists, refreshToken } = await fetchMusicTaste(connection.refreshToken);
+    if (refreshToken !== connection.refreshToken) await updateSpotifyRefreshToken(db, userId, refreshToken);
+    await saveMusicTaste(db, userId, artists);
+    return { status: "ok", taste: { artists, fetchedAt: new Date() } };
+  } catch (error) {
+    if (error instanceof SpotifyReconnectNeeded) {
+      await deleteSpotifyData(db, userId);
+      return { status: "reconnect" };
+    }
+    if (error instanceof SpotifyNotAllowlisted) return { status: "not_allowlisted" };
+    // Spotify hiccup: keep showing yesterday's artists if we have them.
+    console.error("Refreshing Spotify taste failed", error);
+    if (cached) return { status: "ok", taste: cached };
+    throw error;
+  }
+}
+
+// Shows in the user's city by artists they listen to, best match first. This is the
+// function the discovery agent's "find shows for my artists" tool should call.
+export async function findShowsForUser(db: Db, userId: string, city: string) {
+  const taste = await getMusicTaste(db, userId);
+  if (!taste?.artists.length) return { matches: [] as ConcertMatch[], sources: [] };
+  const sources = await refreshCityMusicEvents(db, city);
+  const now = new Date();
+  const events = await getUpcomingMusicEvents(db, now, new Date(now.getTime() + MUSIC_WINDOW_DAYS * DAY));
+  return { matches: matchConcerts(taste.artists, events), sources };
+}

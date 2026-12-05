@@ -1,0 +1,689 @@
+{
+ "capturedAt": "2026-12-05",
+ "areaId": 218,
+ "areaName": "San Francisco/Oakland",
+ "note": "Raw ra.co/graphql eventListings rows (first page, trimmed). Test-only.",
+ "listings": [
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2593404",
+    "title": "Love Supreme presents 'Skin Contact'",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T21:30:00.000",
+    "endTime": "2026-12-06T01:30:00.000",
+    "contentUrl": "/events/2593404",
+    "isTicketed": true,
+    "cost": "15.00",
+    "attending": 76,
+    "venue": {
+     "id": "195770",
+     "name": "Arcana",
+     "address": "2512 Mission St, San Francisco",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "186945",
+      "name": "Travie Bobbito",
+      "urlSafeName": "traviebobbito"
+     }
+    ],
+    "genres": [
+     {
+      "name": "R&B"
+     },
+     {
+      "name": "Reggaeton"
+     }
+    ],
+    "images": []
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2575416",
+    "title": "Opulent Temple & Mioli Music's 4th Annual Holiday Party",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T21:30:00.000",
+    "endTime": "2026-12-06T03:00:00.000",
+    "contentUrl": "/events/2575416",
+    "isTicketed": true,
+    "cost": "",
+    "attending": 30,
+    "venue": {
+     "id": "122855",
+     "name": "The Great Northern",
+     "address": "119 Utah St, San Francisco, CA 94103",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "155186",
+      "name": "Marten Hørger",
+      "urlSafeName": "martenhorger"
+     },
+     {
+      "id": "32758",
+      "name": "Emanate",
+      "urlSafeName": "emanate"
+     },
+     {
+      "id": "77596",
+      "name": "Syd Gris",
+      "urlSafeName": "sydgris"
+     },
+     {
+      "id": "127995",
+      "name": "ALMAS",
+      "urlSafeName": "almas"
+     },
+     {
+      "id": "147674",
+      "name": "Anderson Bourne",
+      "urlSafeName": "andersonbourne"
+     }
+    ],
+    "genres": [
+     {
+      "name": "Tech House"
+     },
+     {
+      "name": "Deep House"
+     }
+    ],
+    "images": [
+     {
+      "filename": "https://images.ra.co/fb0cbc4ede06be1a06532d3848606dd74caac5b5.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2558092",
+    "title": "Studio de Laune: Regularfantasy & Max Sprauer",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T21:00:00.000",
+    "endTime": "2026-12-06T02:00:00.000",
+    "contentUrl": "/events/2558092",
+    "isTicketed": true,
+    "cost": "20",
+    "attending": 28,
+    "venue": {
+     "id": "35088",
+     "name": "Public Works",
+     "address": "161 Erie Street, San Francisco, CA 94103, United States",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "79263",
+      "name": "Regularfantasy",
+      "urlSafeName": "regularfantasy"
+     },
+     {
+      "id": "77417",
+      "name": "Max Sprauer",
+      "urlSafeName": "maxsprauer"
+     }
+    ],
+    "genres": [],
+    "images": [
+     {
+      "filename": "https://images.ra.co/ee435f74937122e6f5f4749c1cc87f0853d3ae88.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2578761",
+    "title": "FRYTM presents: SAGMO (Maccabi House)",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T22:00:00.000",
+    "endTime": "2026-12-06T03:00:00.000",
+    "contentUrl": "/events/2578761",
+    "isTicketed": true,
+    "cost": "",
+    "attending": 23,
+    "venue": {
+     "id": "55600",
+     "name": "Monarch",
+     "address": "101 6th Street, San Francisco, CA 94103, United States",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "125106",
+      "name": "SAGMO",
+      "urlSafeName": "sagmo"
+     },
+     {
+      "id": "129978",
+      "name": "Matony",
+      "urlSafeName": "matony"
+     },
+     {
+      "id": "115272",
+      "name": "Kohbain",
+      "urlSafeName": "kohbain"
+     },
+     {
+      "id": "186087",
+      "name": ".KINA",
+      "urlSafeName": ".kina"
+     },
+     {
+      "id": "191928",
+      "name": "Dahaman",
+      "urlSafeName": "dahaman"
+     },
+     {
+      "id": "191932",
+      "name": "KEAUTY",
+      "urlSafeName": "keauty"
+     }
+    ],
+    "genres": [
+     {
+      "name": "House"
+     },
+     {
+      "name": "Tech House"
+     }
+    ],
+    "images": [
+     {
+      "filename": "https://images.ra.co/0cc13a69a437c8129675b9c0ae26586819ca7441.png"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2491110",
+    "title": "Desert Dwellers presented by Public Works & Bicycle Day",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T21:30:00.000",
+    "endTime": "2026-12-06T03:00:00.000",
+    "contentUrl": "/events/2491110",
+    "isTicketed": true,
+    "cost": "$35",
+    "attending": 18,
+    "venue": {
+     "id": "35088",
+     "name": "Public Works",
+     "address": "161 Erie Street, San Francisco, CA 94103, United States",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [],
+    "genres": [],
+    "images": [
+     {
+      "filename": "https://images.ra.co/75650e843b2767e24ad43670e631bced6f6d89e3.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2560458",
+    "title": "Opulent Temple & Mioli's 4th Annual Holiday Party with Marten Hørger",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T21:30:00.000",
+    "endTime": "2026-12-06T03:00:00.000",
+    "contentUrl": "/events/2560458",
+    "isTicketed": true,
+    "cost": "$13.00 - 25.00",
+    "attending": 15,
+    "venue": {
+     "id": "122855",
+     "name": "The Great Northern",
+     "address": "119 Utah St, San Francisco, CA 94103",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "155186",
+      "name": "Marten Hørger",
+      "urlSafeName": "martenhorger"
+     },
+     {
+      "id": "32758",
+      "name": "Emanate",
+      "urlSafeName": "emanate"
+     },
+     {
+      "id": "77596",
+      "name": "Syd Gris",
+      "urlSafeName": "sydgris"
+     },
+     {
+      "id": "127995",
+      "name": "ALMAS",
+      "urlSafeName": "almas"
+     },
+     {
+      "id": "147674",
+      "name": "Anderson Bourne",
+      "urlSafeName": "andersonbourne"
+     }
+    ],
+    "genres": [
+     {
+      "name": "Techno"
+     },
+     {
+      "name": "Tech House"
+     }
+    ],
+    "images": [
+     {
+      "filename": "https://images.ra.co/e90828b741eae043299c410302a9bb61c94e52fe.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2552267",
+    "title": "Awen (Live)",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T21:30:00.000",
+    "endTime": "2026-12-06T02:00:00.000",
+    "contentUrl": "/events/2552267",
+    "isTicketed": true,
+    "cost": "17",
+    "attending": 7,
+    "venue": {
+     "id": "82338",
+     "name": "Audio SF",
+     "address": "316 11th St; San Francisco CA 94103; United States",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [],
+    "genres": [],
+    "images": []
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2571289",
+    "title": "Cameron Jack",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T22:00:00.000",
+    "endTime": "2026-12-06T04:00:00.000",
+    "contentUrl": "/events/2571289",
+    "isTicketed": true,
+    "cost": "20",
+    "attending": 2,
+    "venue": {
+     "id": "127401",
+     "name": "Halcyon",
+     "address": "314 11th St, San Francisco, California, 94103",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "84007",
+      "name": "Cameron Jack",
+      "urlSafeName": "cameronjack"
+     }
+    ],
+    "genres": [],
+    "images": [
+     {
+      "filename": "https://images.ra.co/ba59b1f22e07c13560576173790d6147c0db48c5.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2576717",
+    "title": "Glossd",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T22:00:00.000",
+    "endTime": "2026-12-06T04:00:00.000",
+    "contentUrl": "/events/2576717",
+    "isTicketed": true,
+    "cost": "20",
+    "attending": 161,
+    "venue": {
+     "id": "198365",
+     "name": "TBA - SF",
+     "address": null,
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "159725",
+      "name": "subfeels",
+      "urlSafeName": "subfeels"
+     },
+     {
+      "id": "165597",
+      "name": "Aepricity",
+      "urlSafeName": "aepricity"
+     },
+     {
+      "id": "83568",
+      "name": "Airali",
+      "urlSafeName": "airali"
+     }
+    ],
+    "genres": [],
+    "images": [
+     {
+      "filename": "https://images.ra.co/2a69533112223f417fc7e324c3ea587269906bc8.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2569310",
+    "title": "Hector Moralez and friends presents 'A Tribe Called Vibe' ",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T21:00:00.000",
+    "endTime": "2026-12-06T02:00:00.000",
+    "contentUrl": "/events/2569310",
+    "isTicketed": true,
+    "cost": "$10",
+    "attending": 24,
+    "venue": {
+     "id": "15725",
+     "name": "Underground SF",
+     "address": "424 Haight St, San Francisco, CA 94117, United States",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [],
+    "genres": [
+     {
+      "name": "Deep House"
+     },
+     {
+      "name": "Acid"
+     }
+    ],
+    "images": [
+     {
+      "filename": "https://images.ra.co/644d92c269945b300c82b62b2db7b98ec7f3868d.png"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2586809",
+    "title": "Lee Foss AT MADARAE NIGHTCLUB SAN FRANCISCO",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T21:00:00.000",
+    "endTime": "2026-12-06T03:00:00.000",
+    "contentUrl": "/events/2586809",
+    "isTicketed": true,
+    "cost": "",
+    "attending": 14,
+    "venue": {
+     "id": "234577",
+     "name": "Madarae San Francisco",
+     "address": "46 Minna St, San Francisco, CA 94105, United States",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "2703",
+      "name": "Lee Foss",
+      "urlSafeName": "leefoss"
+     }
+    ],
+    "genres": [],
+    "images": [
+     {
+      "filename": "https://images.ra.co/32f086d02937aa3d3565aa74777ee01bf2ca9de5.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2589900",
+    "title": "BodyHeat Fundraiser feat. Infinite Jess, foor, lo.control",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T20:00:00.000",
+    "endTime": "2026-12-06T02:00:00.000",
+    "contentUrl": "/events/2589900",
+    "isTicketed": true,
+    "cost": "$15",
+    "attending": 11,
+    "venue": {
+     "id": "149482",
+     "name": "Driftwood",
+     "address": "1225 Folsom St. San Francisco CA 94103",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "94865",
+      "name": "Infinite Jess",
+      "urlSafeName": "infinitejess"
+     },
+     {
+      "id": "77622",
+      "name": "Christopher Foor",
+      "urlSafeName": "christopherfoor"
+     },
+     {
+      "id": "166603",
+      "name": "lo.control",
+      "urlSafeName": "lo.control"
+     }
+    ],
+    "genres": [
+     {
+      "name": "House"
+     }
+    ],
+    "images": [
+     {
+      "filename": "https://images.ra.co/f54e42eb5133a04cdd4959c3b5da5f1f3eb0d7e5.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2581122",
+    "title": "BLIZZARD, BITCH! A Bad Asstronauts and GlamCocks fundraiser",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T22:00:00.000",
+    "endTime": "2026-12-06T03:00:00.000",
+    "contentUrl": "/events/2581122",
+    "isTicketed": false,
+    "cost": "33.85",
+    "attending": 7,
+    "venue": {
+     "id": "91478",
+     "name": "F8 1192 Folsom",
+     "address": "1192 Folsom St, San Francisco, CA 94103",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "164226",
+      "name": "Twunkerbell",
+      "urlSafeName": "twunkerbell"
+     },
+     {
+      "id": "156972",
+      "name": "Aleki",
+      "urlSafeName": "aleki"
+     }
+    ],
+    "genres": [
+     {
+      "name": "House"
+     },
+     {
+      "name": "Disco"
+     }
+    ],
+    "images": [
+     {
+      "filename": "https://images.ra.co/e6d4b54d2b624976a4c3bd4921a6fe949b856724.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2596058",
+    "title": "Candyland Rave",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T21:30:00.000",
+    "endTime": "2026-12-06T02:00:00.000",
+    "contentUrl": "/events/2596058",
+    "isTicketed": false,
+    "cost": "$18",
+    "attending": 4,
+    "venue": {
+     "id": "4164",
+     "name": "DNA Lounge",
+     "address": "375 Eleventh Street, San Francisco, CA 94103, United States",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [
+     {
+      "id": "132168",
+      "name": "Flapjack",
+      "urlSafeName": "flapjack"
+     }
+    ],
+    "genres": [
+     {
+      "name": "Trance"
+     },
+     {
+      "name": "House"
+     }
+    ],
+    "images": [
+     {
+      "filename": "https://images.ra.co/025b1cf435576d013e8b05fd8c1428e4b8f1570b.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2585934",
+    "title": "Get Busy!",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T21:00:00.000",
+    "endTime": "2026-12-06T02:00:00.000",
+    "contentUrl": "/events/2585934",
+    "isTicketed": false,
+    "cost": "0",
+    "attending": 2,
+    "venue": {
+     "id": "23383",
+     "name": "El Rio",
+     "address": "3158 Mission St, San Francisco, CA 94110, USA",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [],
+    "genres": [
+     {
+      "name": "House"
+     },
+     {
+      "name": "Hip-Hop"
+     }
+    ],
+    "images": [
+     {
+      "filename": "https://images.ra.co/c556df8d493541bf251d1c32f5b797f711d4cbbc.png"
+     }
+    ]
+   }
+  },
+  {
+   "listingDate": "2026-12-05T00:00:00.000",
+   "event": {
+    "id": "2598993",
+    "title": "Majitope",
+    "date": "2026-12-05T00:00:00.000",
+    "startTime": "2026-12-05T14:00:00.000",
+    "endTime": "2026-12-05T18:00:00.000",
+    "contentUrl": "/events/2598993",
+    "isTicketed": false,
+    "cost": "0",
+    "attending": 2,
+    "venue": {
+     "id": "87439",
+     "name": "Vinyl Dreams",
+     "address": "593 Haight St., San Francisco, California 94117",
+     "area": {
+      "name": "San Francisco/Oakland"
+     }
+    },
+    "artists": [],
+    "genres": [
+     {
+      "name": "Deep House"
+     }
+    ],
+    "images": [
+     {
+      "filename": "https://images.ra.co/99ad80dc085a32780f03262fb52870c48e2a286e.jpg"
+     }
+    ]
+   }
+  }
+ ]
+}

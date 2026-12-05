@@ -1,5 +1,6 @@
-import { jsonb, pgTable, primaryKey, text, timestamp, integer, uuid } from "drizzle-orm/pg-core";
+import { boolean, jsonb, pgTable, primaryKey, text, timestamp, integer, uuid } from "drizzle-orm/pg-core";
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
+import type { TasteArtist } from "../music/taste";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -63,7 +64,9 @@ export const connections = pgTable(
 
 export const events = pgTable("events", {
   id: uuid("id").primaryKey().defaultRandom(),
-  source: text("source", { enum: ["luma", "partiful", "manual"] }).notNull(),
+  source: text("source", {
+    enum: ["luma", "partiful", "manual", "resident_advisor", "ticketmaster"],
+  }).notNull(),
   externalId: text("external_id").notNull().unique(),
   title: text("title").notNull(),
   url: text("url").notNull(),
@@ -75,6 +78,9 @@ export const events = pgTable("events", {
   priceCents: integer("price_cents"),
   coverUrl: text("cover_url"),
   tags: jsonb("tags").$type<string[]>().notNull().default([]),
+  // Billed artists, for matching shows to the user's Spotify artists (RA, Ticketmaster).
+  lineup: jsonb("lineup").$type<string[]>().notNull().default([]),
+  soldOut: boolean("sold_out").notNull().default(false),
 });
 
 export const invitations = pgTable("invitations", {
@@ -115,4 +121,38 @@ export const negotiations = pgTable("negotiations", {
   finalStart: timestamp("final_start", { withTimezone: true }),
   finalEnd: timestamp("final_end", { withTimezone: true }),
   calendarEventId: text("calendar_event_id"),
+});
+
+// --- Music: Spotify connection, listening taste, and show sources ---
+
+// Private to the owner's agent, like the Full Profile.
+export const spotifyConnections = pgTable("spotify_connections", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  spotifyUserId: text("spotify_user_id").notNull(),
+  refreshToken: text("refresh_token").notNull(),
+  scopes: text("scopes"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Snapshot of the user's top and followed Spotify artists, refreshed at most daily.
+export const musicTaste = pgTable("music_taste", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  artists: jsonb("artists").$type<TasteArtist[]>().notNull().default([]),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// One row per pull from an outside event source, so each city is fetched at most once a
+// day and blocks (e.g. RA refusing us) are recorded instead of retried.
+export const sourceFetches = pgTable("source_fetches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  source: text("source", { enum: ["resident_advisor", "ticketmaster"] }).notNull(),
+  city: text("city").notNull(),
+  status: text("status", { enum: ["ok", "blocked", "error"] }).notNull(),
+  eventCount: integer("event_count").notNull().default(0),
+  detail: text("detail"),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -58,6 +58,12 @@ async function Account() {
           </a>
         )}
       </p>
+      <p className="text-sm">
+        Music:{" "}
+        <a href="/music" className="underline">
+          shows by your Spotify artists
+        </a>
+      </p>
       <form action="/api/auth/logout" method="post">
         <button className="text-sm text-neutral-500 underline">Sign out</button>
       </form>
