@@ -50,6 +50,17 @@ renders on several threads, which is why it goes through the server.
 4. Add `${APP_URL}/api/auth/google/callback` as a redirect URI on the Google OAuth client.
 5. Deploy. `.replit` builds with `npm run build` and starts with `npm run start`.
 
+### Updating the live app
+
+Replit keeps a separate **Production Database** and, when you publish, copies the
+**Development Database**'s schema onto it. A new migration therefore has to be applied to the
+development database *before* publishing, or production ends up without the new tables (the
+app then fails with `relation "..." does not exist`). Every update:
+
+1. In the Replit Shell: `git pull --no-rebase --no-edit https://github.com/todezwood/BuddyAI.git main`
+2. In the Replit Shell: `npm run db:migrate` (safe to run every time; prints `migrations applied`)
+3. Click **Republish**.
+
 ## Event data
 
 Discovery uses real San Francisco events from Luma, captured in
