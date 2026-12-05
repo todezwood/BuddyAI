@@ -24,11 +24,13 @@ Next.js 16 (App Router) · TypeScript · Drizzle ORM · Postgres (Replit) / PGli
 ```bash
 cp .env.example .env.local   # fill in Google OAuth client, SESSION_PASSWORD, ANTHROPIC_API_KEY
 npm install
-npm run dev                  # applies migrations to .pglite/, then starts http://localhost:3000
+npm run dev                  # starts the local database, applies migrations, then http://localhost:3000
 ```
 
-No database server is needed locally: without `DATABASE_URL` the app uses an embedded
-PGlite database in `.pglite/`.
+No database server is needed locally. `npm run dev` starts `pglite-server`, which owns the
+embedded PGlite database in `.pglite/` and gives `next dev` a normal `DATABASE_URL`. Don't open
+`.pglite/` from a second process while it runs: PGlite allows only one owner, and `next dev`
+renders on several threads, which is why it goes through the server.
 
 ## Scripts
 
