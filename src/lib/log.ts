@@ -4,10 +4,15 @@
 export type LogTag = "auth" | "onboarding" | "friends" | "luma" | "music";
 type Fields = Record<string, unknown>;
 
+// Values can come from request parameters, so a newline must not start a fake log record.
+function oneLine(value: string) {
+  return /[\r\n]/.test(value) ? JSON.stringify(value) : value;
+}
+
 function format(tag: LogTag, message: string, fields?: Fields) {
   const extra = Object.entries(fields ?? {})
     .filter(([, value]) => value !== undefined && value !== null)
-    .map(([key, value]) => `${key}=${typeof value === "string" ? value : JSON.stringify(value)}`)
+    .map(([key, value]) => `${key}=${typeof value === "string" ? oneLine(value) : JSON.stringify(value)}`)
     .join(" ");
   return `[${tag}] ${message}${extra ? ` ${extra}` : ""}`;
 }

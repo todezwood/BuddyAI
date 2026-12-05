@@ -12,7 +12,7 @@ export async function GET() {
 
   const state = randomBytes(16).toString("hex");
   const { verifier, challenge } = createPkce();
-  (await cookies()).set(LUMA_OAUTH_COOKIE, `${state}.${verifier}`, {
+  (await cookies()).set(LUMA_OAUTH_COOKIE, `${state}.${verifier}.${userId}`, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",

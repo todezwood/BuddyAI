@@ -5,6 +5,10 @@ import { trySearch, type SearchState } from "./actions";
 
 const initial: SearchState = { message: null, resolvedLocation: null, events: [] };
 
+function formatPrice(cents: number) {
+  return cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
+}
+
 function formatWhen(iso: string, timezone: string | null | undefined) {
   return new Date(iso).toLocaleString("en-US", {
     weekday: "short",
@@ -49,7 +53,7 @@ export function SearchForm() {
             const price = event.ticket_info?.is_free
               ? "Free"
               : event.ticket_info?.price
-                ? `from $${(event.ticket_info.price.cents / 100).toFixed(0)}`
+                ? `from ${formatPrice(event.ticket_info.price.cents)}`
                 : null;
             const place = event.geo_address_info?.sublocality ?? event.geo_address_info?.short_address;
             return (

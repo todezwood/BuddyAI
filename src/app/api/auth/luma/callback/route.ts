@@ -5,7 +5,7 @@ import { appUrl } from "@/lib/google";
 import { log, logError } from "@/lib/log";
 import { listLumaTools } from "@/lib/luma/mcp";
 import { exchangeLumaCode, LUMA_ISSUER, LUMA_OAUTH_COOKIE } from "@/lib/luma/oauth";
-import { saveLumaTokens } from "@/lib/luma/store";
+import { saveLumaConnection } from "@/lib/luma/store";
 import { getSession } from "@/lib/session";
 
 function backToLuma(status: string) {
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const cookieStore = await cookies();
-  const [expectedState, verifier] = (cookieStore.get(LUMA_OAUTH_COOKIE)?.value ?? "").split(".");
+  const [expectedState, verifier, startedBy] = (cookieStore.get(LUMA_OAUTH_COOKIE)?.value ?? "").split(".");
   cookieStore.set(LUMA_OAUTH_COOKIE, "", { path: "/api/auth/luma", maxAge: 0 });
 
   const { userId } = await getSession();
@@ -28,7 +28,8 @@ export async function GET(request: Request) {
     log("luma", "consent not given", { user: userId, error });
     return backToLuma("denied");
   }
-  if (!code || !state || !verifier || state !== expectedState) {
+  // The connection must finish under the same Buddy account that started it.
+  if (!code || !state || !verifier || state !== expectedState || startedBy !== userId) {
     log("luma", "callback state mismatch", { user: userId });
     return backToLuma("invalid_state");
   }
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    await saveLumaTokens(db, userId, await exchangeLumaCode(code, verifier));
+    await saveLumaConnection(db, userId, await exchangeLumaCode(code, verifier));
   } catch (err) {
     logError("luma", "connect failed", err, { user: userId });
     return backToLuma("error");

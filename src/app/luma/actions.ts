@@ -41,7 +41,7 @@ export async function trySearch(_prev: SearchState, formData: FormData): Promise
     };
   } catch (error) {
     if (error instanceof LumaReconnectNeeded) {
-      return { message: "Luma access expired. Connect Luma again.", resolvedLocation: null, events: [] };
+      return { message: "Luma access expired. Click Reconnect above to connect it again.", resolvedLocation: null, events: [] };
     }
     logError("luma", "test search failed", error, { user: user.id });
     return { message: "Couldn't reach Luma just now. Please try again.", resolvedLocation: null, events: [] };

@@ -33,7 +33,7 @@ async function Luma({ searchParams }: { searchParams: SearchParams }) {
   const user = await getCurrentUser();
   if (!user) redirect("/");
   const status = (await searchParams).luma;
-  const notice = typeof status === "string" ? NOTICES[status] : undefined;
+  const notice = typeof status === "string" && Object.hasOwn(NOTICES, status) ? NOTICES[status] : undefined;
   const conn = await getLumaConnection(db, user.id);
 
   if (!conn) {
@@ -58,9 +58,14 @@ async function Luma({ searchParams }: { searchParams: SearchParams }) {
         <p>
           Luma: <span className="text-green-700 dark:text-green-400">connected</span>
         </p>
-        <form action={disconnectLuma}>
-          <button className="text-sm text-neutral-500 underline">Disconnect</button>
-        </form>
+        <div className="flex items-center gap-3 text-sm">
+          <a href="/api/auth/luma" className="underline">
+            Reconnect
+          </a>
+          <form action={disconnectLuma}>
+            <button className="text-neutral-500 underline">Disconnect</button>
+          </form>
+        </div>
       </section>
       <SearchForm />
     </>
