@@ -1,5 +1,7 @@
+export type EventSource = "luma" | "partiful" | "manual" | "resident_advisor" | "ticketmaster";
+
 export type NormalizedEvent = {
-  source: "luma" | "partiful" | "manual";
+  source: EventSource;
   externalId: string;
   title: string;
   url: string;
@@ -14,3 +16,7 @@ export type NormalizedEvent = {
   coverUrl: string | null;
   tags: string[];
 };
+
+// A show with a known lineup (Resident Advisor, Ticketmaster), matched against the
+// user's Spotify artists.
+export type MusicEvent = NormalizedEvent & { lineup: string[] };
