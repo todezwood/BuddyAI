@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { log, logError } from "@/lib/log";
 import { draftFriendCard, extractFullProfile, visibleLines } from "@/lib/onboarding/interview";
 import {
   approveCard,
@@ -32,8 +33,9 @@ export async function finishInterview(): Promise<ActionState> {
     const profile = await extractFullProfile(messages, user.city);
     await saveFullProfile(db, user.id, profile);
     await saveDraftCard(db, user.id, await draftFriendCard(profile));
+    log("onboarding", "interview finished", { user: user.id, answers });
   } catch (error) {
-    console.error("Finishing onboarding failed", error);
+    logError("onboarding", "finishing interview failed", error, { user: user.id });
     return { error: "Buddy couldn't build your profile just now. Please try again." };
   }
   redirect("/onboarding/card");
@@ -47,8 +49,9 @@ export async function approveFriendCard(_prev: ActionState, formData: FormData):
   try {
     input = JSON.parse(String(formData.get("card") ?? ""));
     await approveCard(db, user.id, input);
+    log("onboarding", "Friend Card approved", { user: user.id });
   } catch (error) {
-    console.error("Approving Friend Card failed", error);
+    logError("onboarding", "approving Friend Card failed", error, { user: user.id });
     return { error: "That card didn't look right. Check the fields and try again." };
   }
   redirect("/");

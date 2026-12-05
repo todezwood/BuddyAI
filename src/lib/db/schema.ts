@@ -156,3 +156,16 @@ export const sourceFetches = pgTable("source_fetches", {
   detail: text("detail"),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// A user's Luma sign-in, used only to call the Luma MCP server's event search for them.
+// Luma may rotate the refresh token on each refresh, so the latest one is always saved.
+export const lumaConnections = pgTable("luma_connections", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  scope: text("scope"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+});

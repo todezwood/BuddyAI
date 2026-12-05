@@ -3,6 +3,7 @@ import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { logError } from "@/lib/log";
 import { KICKOFF, MAX_ANSWER_CHARS, streamInterviewTurn } from "@/lib/onboarding/interview";
 import { appendTurns, getConversation, getOnboardingStage } from "@/lib/profile/store";
 
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
         await appendTurns(db, user.id, [userTurn, { role: "assistant", content: message.content }]);
         controller.close();
       } catch (error) {
-        console.error("Onboarding turn failed", error);
+        logError("onboarding", "interview turn failed", error, { user: user.id });
         const retryable = error instanceof Anthropic.RateLimitError || error instanceof Anthropic.InternalServerError;
         controller.enqueue(
           encoder.encode(
