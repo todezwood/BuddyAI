@@ -51,10 +51,19 @@ describe("normalizeTicketmasterEvent", () => {
     expect(event?.startAt).toBe("2027-02-15T04:00:00.000Z");
   });
 
-  it("drops cancelled events", () => {
-    expect(
-      normalizeTicketmasterEvent({ ...sample, dates: { ...sample.dates, status: { code: "cancelled" } } }),
-    ).toBeNull();
+  it.each(["canceled", "cancelled", "postponed"])("drops %s events", (code) => {
+    expect(normalizeTicketmasterEvent({ ...sample, dates: { ...sample.dates, status: { code } } })).toBeNull();
+  });
+
+  it("says sales ended only once the public sale has started", () => {
+    const now = new Date("2026-12-05T00:00:00Z");
+    const offsale = (startDateTime: string) =>
+      normalizeTicketmasterEvent(
+        { ...sample, dates: { ...sample.dates, status: { code: "offsale" } }, sales: { public: { startDateTime } } },
+        now,
+      )?.soldOut;
+    expect(offsale("2026-11-01T17:00:00Z")).toBe(true);
+    expect(offsale("2026-12-12T18:00:00Z")).toBe(false);
   });
 });
 
@@ -82,5 +91,19 @@ describe("fetchTicketmasterMusic", () => {
     expect(params.get("classificationName")).toBe("music");
     expect(params.get("geoPoint")).toBe("9q8yy");
     expect(params.get("startDateTime")).toBe("2026-12-05T00:00:00Z");
+  });
+
+  it("reports a rejected key without echoing it", async () => {
+    const fetchImpl = vi.fn(async () => new Response("Invalid ApiKey", { status: 401 }));
+    const call = fetchTicketmasterMusic({
+      apiKey: "secret-key-123",
+      geoPoint: "9q8yy",
+      radiusMiles: 40,
+      from: new Date(),
+      to: new Date(),
+      fetchImpl: fetchImpl as typeof fetch,
+    });
+    await expect(call).rejects.toThrow(/rejected the API key/);
+    await expect(call).rejects.not.toThrow(/secret-key-123/);
   });
 });

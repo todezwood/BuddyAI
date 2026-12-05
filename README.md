@@ -106,3 +106,6 @@ Setup:
 2. Under **Users Management**, add each demo account's Spotify email (Development Mode allows
    5 users, and the app owner needs Spotify Premium).
 3. Add Secrets `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and optionally `TICKETMASTER_API_KEY`.
+4. For Ticketmaster, create a free app at developer.ticketmaster.com and add its **Consumer Key**
+   as `TICKETMASTER_API_KEY`. Check it from the Replit Shell with `npm run check:ticketmaster`
+   (prints a count and five sample shows, never the key), then Republish.
