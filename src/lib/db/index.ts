@@ -21,10 +21,11 @@ function createDb(): Db {
   return drizzlePglite(client, { schema });
 }
 
+// One instance per process, always. Next can load this module more than once (per route
+// bundle, and on hot reload), and two PGlite instances on the same directory see stale data
+// and can corrupt it.
 const globalForDb = globalThis as unknown as { buddyDb?: Db };
-
-export const db: Db = globalForDb.buddyDb ?? createDb();
-if (process.env.NODE_ENV !== "production") globalForDb.buddyDb = db;
+export const db: Db = (globalForDb.buddyDb ??= createDb());
 
 export async function runMigrations(target: Db = db) {
   if (process.env.DATABASE_URL && target === db) {

@@ -1,0 +1,75 @@
+import { z } from "zod";
+
+// Both schemas double as Claude structured-output formats, so they use `.nullable()` rather
+// than `.optional()` and avoid min/max/regex constraints.
+
+export const CATEGORIES = [
+  "music",
+  "food",
+  "drinks",
+  "nightlife",
+  "arts",
+  "film",
+  "fashion",
+  "fitness",
+  "outdoors",
+  "sports",
+  "travel",
+  "tech",
+  "learning",
+  "community",
+  "other",
+] as const;
+
+export const Category = z.enum(CATEGORIES);
+export const Level = z.enum(["high", "medium", "low"]);
+
+// Private. Only the owner's own agent ever reads this.
+export const FullProfileSchema = z.object({
+  basics: z.object({
+    city: z.string().describe('City and state, e.g. "San Francisco, CA"'),
+    neighborhood: z.string().nullable(),
+    budgetPerEventUsd: z.number().nullable().describe("Typical max spend per event, in US dollars"),
+    maxTravelMinutes: z.number().nullable().describe("How far they will travel for an event"),
+    preferredGroupSize: z.string().nullable(),
+    weeknights: z.boolean().describe("Open to weeknight plans"),
+    weekends: z.boolean().describe("Open to weekend plans"),
+    availabilityNotes: z.string().nullable(),
+  }),
+  interests: z.array(
+    z.object({
+      category: Category,
+      likes: z.array(z.string()).describe("Genres, styles or kinds of events"),
+      specifics: z.array(z.string()).describe("Named artists, venues, dishes, designers, teams"),
+      enthusiasm: Level,
+    }),
+  ),
+  travelWishlist: z.array(z.string()),
+  dietary: z.array(z.string()),
+  dislikes: z.array(z.string()),
+  hardNos: z.array(z.string()).describe("Things they never want to be invited to"),
+  keepPrivate: z.array(z.string()).describe("Anything they asked not to share with friends"),
+  notes: z.string().nullable(),
+});
+export type FullProfile = z.infer<typeof FullProfileSchema>;
+
+// Shared with connected friends' agents. Deliberately has no fields for budget, location,
+// schedule, diet or history: parsing with this schema strips anything else, so a tampered
+// approval form or an over-eager model can't leak private details onto the card.
+export const FriendCardSchema = z.object({
+  summary: z.string().describe("One friendly sentence about what they're into"),
+  interests: z.array(
+    z.object({
+      category: Category,
+      tag: z.string().describe('Short tag a friend\'s agent can match, e.g. "EDM concerts"'),
+      level: Level,
+    }),
+  ),
+  notInto: z.array(z.string()),
+  openTo: z.object({
+    weeknights: z.boolean(),
+    weekends: z.boolean(),
+    outOfTownTrips: z.boolean(),
+  }),
+});
+export type FriendCard = z.infer<typeof FriendCardSchema>;
