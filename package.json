@@ -12,6 +12,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
+    "update": "sh scripts/replit-update.sh",
     "prestart": "npm run db:migrate"
   },
   "dependencies": {

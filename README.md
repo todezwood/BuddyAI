@@ -50,6 +50,20 @@ renders on several threads, which is why it goes through the server.
 4. Add `${APP_URL}/api/auth/google/callback` as a redirect URI on the Google OAuth client.
 5. Deploy. `.replit` builds with `npm run build` and starts with `npm run start`.
 
+### Updating the live app
+
+Replit keeps a separate **Production Database** and, when you publish, copies the
+**Development Database**'s schema onto it. A new migration therefore has to be applied to the
+development database *before* publishing, or production ends up without the new tables (the
+app then fails with `relation "..." does not exist`). Every update:
+
+1. In the Replit Shell: `npm run update`. It pulls `main` from GitHub and runs `npm run db:migrate`
+   only when the update changes files under `drizzle/`; otherwise it says it skipped migrating.
+2. Click **Republish**.
+
+If the app ever reports a missing table anyway (for example after a migration was pulled some
+other way), run `npm run db:migrate` once by hand, then Republish.
+
 ## Event data
 
 Discovery uses real San Francisco events from Luma, captured in
