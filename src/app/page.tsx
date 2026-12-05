@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { getOwnCard } from "@/lib/profile/store";
 
 export default function Home() {
   return (
@@ -45,6 +47,7 @@ async function Account() {
           <p className="text-sm text-neutral-500">{user.email}</p>
         </div>
       </div>
+      <OnboardingStatus userId={user.id} />
       <p className="text-sm">
         Google Calendar:{" "}
         {user.calendarConnected ? (
@@ -59,5 +62,47 @@ async function Account() {
         <button className="text-sm text-neutral-500 underline">Sign out</button>
       </form>
     </section>
+  );
+}
+
+async function OnboardingStatus({ userId }: { userId: string }) {
+  const own = await getOwnCard(db, userId);
+
+  if (!own?.approvedAt) {
+    return (
+      <div className="flex flex-col gap-3 rounded-xl bg-neutral-100 p-4 dark:bg-neutral-900">
+        <p>
+          {own
+            ? "Your Friend Card is ready for review."
+            : "Tell your Buddy what you're into so it can start finding things for you."}
+        </p>
+        <a
+          href={own ? "/onboarding/card" : "/onboarding"}
+          className="w-fit rounded-full bg-neutral-900 px-5 py-2 text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+        >
+          {own ? "Review my Friend Card" : "Set up my Buddy"}
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-neutral-100 p-4 dark:bg-neutral-900">
+      <p className="text-sm font-medium text-neutral-500">What your friends&apos; agents see</p>
+      <p>{own.card.summary}</p>
+      <ul className="flex flex-wrap gap-2">
+        {own.card.interests.map((interest) => (
+          <li
+            key={`${interest.category}-${interest.tag}`}
+            className="rounded-full border border-neutral-300 px-3 py-1 text-sm dark:border-neutral-700"
+          >
+            {interest.tag}
+          </li>
+        ))}
+      </ul>
+      <a href="/onboarding/card" className="w-fit text-sm underline">
+        Edit my Friend Card
+      </a>
+    </div>
   );
 }

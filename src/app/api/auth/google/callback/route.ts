@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { appUrl, exchangeCode } from "@/lib/google";
 import { db, schema } from "@/lib/db";
 import { setSession } from "@/lib/session";
+import { getOnboardingStage } from "@/lib/profile/store";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -42,5 +43,6 @@ export async function GET(request: Request) {
     .returning({ id: schema.users.id });
 
   await setSession({ userId: user.id });
-  return NextResponse.redirect(`${appUrl()}/`);
+  const stage = await getOnboardingStage(db, user.id);
+  return NextResponse.redirect(`${appUrl()}${stage === "done" ? "/" : "/onboarding"}`);
 }

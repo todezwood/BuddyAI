@@ -8,6 +8,7 @@ export type CurrentUser = {
   email: string;
   name: string;
   pictureUrl: string | null;
+  city: string;
   calendarConnected: boolean;
 };
 
@@ -21,6 +22,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     email: user.email,
     name: user.name,
     pictureUrl: user.pictureUrl,
+    city: user.city,
     calendarConnected: Boolean(user.googleRefreshToken),
   };
 }

@@ -1,4 +1,5 @@
 import { jsonb, pgTable, primaryKey, text, timestamp, integer, uuid } from "drizzle-orm/pg-core";
+import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -17,6 +18,16 @@ export const fullProfiles = pgTable("full_profiles", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   profile: jsonb("profile").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// The onboarding interview, stored exactly as sent to Claude (including thinking blocks) and
+// only ever appended to. The first entry is a hidden kickoff turn the user never sees.
+export const onboardingConversations = pgTable("onboarding_conversations", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  messages: jsonb("messages").$type<BetaMessageParam[]>().notNull().default([]),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
