@@ -1,0 +1,93 @@
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { findShowsForUser } from "@/lib/music/service";
+import { getSpotifyConnection } from "@/lib/music/store";
+import { getOnboardingStage } from "@/lib/profile/store";
+import { AppShell, Loading } from "../_components/app-shell";
+import { formatWhen, SOURCE_NAMES } from "../_components/format";
+
+// Talking with your Buddy. Until two-way agent chat lands, Buddy opens with what it found.
+export default function ChatPage() {
+  return (
+    <AppShell title="Buddy">
+      <Suspense fallback={<Loading />}>
+        <Conversation />
+      </Suspense>
+    </AppShell>
+  );
+}
+
+async function Conversation() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/");
+  const stage = await getOnboardingStage(db, user.id);
+  if (stage === "interview") redirect("/onboarding");
+  if (stage === "card") redirect("/onboarding/card");
+
+  const firstName = user.name.split(" ")[0];
+  const spotify = await getSpotifyConnection(db, user.id);
+
+  return (
+    <div className="flex flex-1 flex-col gap-3">
+      <Bubble>Hey {firstName}! I&apos;m keeping an eye out for things you&apos;d love in {user.city}.</Bubble>
+      {spotify ? (
+        <Suspense fallback={<Bubble muted>Checking who&apos;s playing near you…</Bubble>}>
+          <ShowPitches userId={user.id} city={user.city} />
+        </Suspense>
+      ) : (
+        <Bubble>
+          Connect Spotify and I&apos;ll tell you when artists you listen to are playing nearby.{" "}
+          <a href="/api/auth/spotify" className="underline">
+            Connect Spotify
+          </a>
+        </Bubble>
+      )}
+      <div className="mt-auto pt-6">
+        <div className="rounded-full border border-neutral-200 px-5 py-3 text-sm text-neutral-400 dark:border-neutral-800">
+          Chatting back with your Buddy is coming next.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function ShowPitches({ userId, city }: { userId: string; city: string }) {
+  const { matches } = await findShowsForUser(db, userId, city);
+  if (!matches.length) {
+    return <Bubble>None of your Spotify artists are playing {city} in the next few weeks. I&apos;ll keep checking daily.</Bubble>;
+  }
+  const top = matches.slice(0, 3);
+  return (
+    <>
+      <Bubble>
+        {matches.length === 1
+          ? "One of your artists is playing nearby:"
+          : `${matches.length} shows coming up by artists you listen to. Here are the best ones:`}
+      </Bubble>
+      {top.map(({ event, matchedArtists }) => (
+        <Bubble key={event.externalId}>
+          <strong>{matchedArtists.map((a) => a.name).join(" & ")}</strong>{" "}
+          {matchedArtists.length > 1 ? "are" : "is"} playing {event.venue ?? "nearby"},{" "}
+          {formatWhen(event.startAt, event.timezone)}. Want to go?{" "}
+          <a href={event.url} target="_blank" rel="noreferrer" className="underline">
+            Tickets on {SOURCE_NAMES[event.source] ?? event.source} ↗
+          </a>
+        </Bubble>
+      ))}
+    </>
+  );
+}
+
+function Bubble({ children, muted = false }: { children: React.ReactNode; muted?: boolean }) {
+  return (
+    <p
+      className={`w-fit max-w-[85%] rounded-2xl rounded-tl-sm bg-neutral-100 px-4 py-3 dark:bg-neutral-900 ${
+        muted ? "text-neutral-500" : ""
+      }`}
+    >
+      {children}
+    </p>
+  );
+}
