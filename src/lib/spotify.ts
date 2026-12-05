@@ -132,15 +132,21 @@ export async function fetchMusicTaste(refreshToken: string) {
     })),
   );
 
+  // Followed artists are a bonus: if Spotify restricts this endpoint for Development Mode
+  // apps, keep the top lists rather than failing (its 403 must not read as "not allowlisted").
   const followed: SpotifyArtist[] = [];
-  let after: string | null = null;
-  for (let page = 0; page < FOLLOWED_PAGE_LIMIT; page++) {
-    const query = new URLSearchParams({ type: "artist", limit: "50", ...(after ? { after } : {}) });
-    const body: { artists: { items: SpotifyArtist[]; cursors?: { after?: string | null } } } =
-      await spotifyGet(accessToken, `/me/following?${query}`);
-    followed.push(...body.artists.items);
-    after = body.artists.cursors?.after ?? null;
-    if (!after) break;
+  try {
+    let after: string | null = null;
+    for (let page = 0; page < FOLLOWED_PAGE_LIMIT; page++) {
+      const query = new URLSearchParams({ type: "artist", limit: "50", ...(after ? { after } : {}) });
+      const body: { artists: { items: SpotifyArtist[]; cursors?: { after?: string | null } } } =
+        await spotifyGet(accessToken, `/me/following?${query}`);
+      followed.push(...body.artists.items);
+      after = body.artists.cursors?.after ?? null;
+      if (!after) break;
+    }
+  } catch (error) {
+    console.warn("Reading followed Spotify artists failed; using top artists only", error);
   }
 
   return {

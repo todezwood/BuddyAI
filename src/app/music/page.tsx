@@ -47,7 +47,24 @@ async function Music({ searchParams }: { searchParams: SearchParams }) {
   const status = (await searchParams).spotify;
   const notice = typeof status === "string" ? NOTICES[status] : undefined;
 
-  const state = await loadMusicTaste(db, user.id);
+  let state: Awaited<ReturnType<typeof loadMusicTaste>>;
+  try {
+    state = await loadMusicTaste(db, user.id);
+  } catch (error) {
+    // Connected, but Spotify failed and there's no earlier snapshot to fall back on.
+    console.error("Loading Spotify artists failed", error);
+    return (
+      <section className="flex flex-col gap-4">
+        <Notice text={NOTICES.error} />
+        <div className="flex gap-4">
+          <form action={refreshSpotify}>
+            <button className={button}>Try again</button>
+          </form>
+          <DisconnectButton />
+        </div>
+      </section>
+    );
+  }
 
   if (state.status === "not_connected" || state.status === "reconnect") {
     return (
