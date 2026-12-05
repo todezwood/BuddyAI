@@ -1,6 +1,7 @@
 import "server-only";
 import type {
   BetaMessageParam,
+  BetaThinkingPrefixMismatchBehavior,
   BetaToolResultBlockParam,
   BetaToolUseBlock,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
@@ -39,6 +40,12 @@ Style: warm, casual and brief, like a friend who knows the city. Plain text only
 
 const MAX_STEPS = 8;
 
+// The history comes back from Postgres jsonb, which doesn't keep object key order, so a stored
+// tool call can differ byte-for-byte from what Claude produced. "drop_block" makes Claude skip
+// any earlier thinking that no longer matches instead of failing the request (a failure would
+// repeat on every later message, since history is append-only). Drops are logged as `dropped=`.
+const BINDING_BETA = "thinking-binding-controls-2026-08-01";
+
 export type RoundResult =
   // A complete round, to be stored.
   | { kind: "ok"; turns: BetaMessageParam[] }
@@ -55,8 +62,11 @@ export async function runChatRound(opts: {
   text: string;
   signal: AbortSignal;
   emit: (frame: ChatFrame) => void;
+  // Tests set "error" to prove the stored history still matches exactly.
+  onThinkingMismatch?: BetaThinkingPrefixMismatchBehavior;
 }): Promise<RoundResult> {
-  const { db, user, history, text, signal, emit } = opts;
+  const { db, user, history, text, signal, emit, onThinkingMismatch = "drop_block" } = opts;
+  const fallback = fallbackParams();
   const context = await buildTurnContext(db, user, history, new Date());
   const turns: BetaMessageParam[] = [
     { role: "user", content: text },
@@ -66,10 +76,11 @@ export async function runChatRound(opts: {
   for (let step = 0; step < MAX_STEPS; step++) {
     const stream = claude().beta.messages.stream(
       {
-        ...fallbackParams(),
+        ...fallback,
+        betas: [...fallback.betas, BINDING_BETA],
         model: MODEL,
         max_tokens: 16000,
-        thinking: { type: "adaptive" },
+        thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: onThinkingMismatch } },
         output_config: { effort: "low" },
         cache_control: { type: "ephemeral" },
         system: SYSTEM_PROMPT,
@@ -92,6 +103,7 @@ export async function runChatRound(opts: {
       in: message.usage.input_tokens,
       cached: message.usage.cache_read_input_tokens,
       out: message.usage.output_tokens,
+      dropped: message.input_transformations?.length || undefined,
     });
 
     // A refusal can cut a tool call off mid-input; never run that turn's tools.
