@@ -55,3 +55,25 @@ renders on several threads, which is why it goes through the server.
 Discovery uses real San Francisco events from Luma, captured in
 `data/fixtures/luma-sf.json` (see `data/fixtures/README.md`). Partiful events are added
 by pasting an event link.
+
+### Shows by your Spotify artists (`/music`)
+
+Connect Spotify (read-only: top and followed artists) and Buddy matches them against
+upcoming shows in your city:
+
+- **Resident Advisor** (electronic and club music): no official API. Buddy reads the
+  `ra.co/graphql` endpoint that RA's own site uses, identifying itself as `BuddyBot`, at most
+  once per city per day, and stops if RA refuses it. RA's terms forbid automated access
+  without written permission; this is accepted for the hackathon demo only. **Ask RA for
+  permission or a partner feed before any real launch.**
+- **Ticketmaster** Discovery API (official, free key) for everything else.
+
+Matching is exact on normalized artist names, so Buddy never pitches the wrong artist.
+
+Setup:
+1. Create an app at developer.spotify.com with the Web API. Add
+   `${APP_URL}/api/auth/spotify/callback` as a redirect URI. Spotify rejects `localhost`, so
+   use the Replit HTTPS URL.
+2. Under **Users Management**, add each demo account's Spotify email (Development Mode allows
+   5 users, and the app owner needs Spotify Premium).
+3. Add Secrets `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and optionally `TICKETMASTER_API_KEY`.
