@@ -1,38 +1,34 @@
 version: 2.1
 
-# Runs on every push. The privacy and negotiation tests live in the vitest suite,
-# so a red build means an agent could see data it shouldn't, or scheduling broke.
+functions:
+  node: github.com/circleci-functions/setup-node@v0.6.0
+
 jobs:
-  verify:
+  build-and-test:
     docker:
-      - image: cimg/node:22.21
-    resource_class: medium
+      - image: cimg/base:stable
     steps:
       - checkout
-      - restore_cache:
-          keys:
-            - npm-v1-{{ checksum "package-lock.json" }}
-      - run: npm ci
-      - save_cache:
-          key: npm-v1-{{ checksum "package-lock.json" }}
-          paths:
-            - ~/.npm
-      - run: npm run lint
-      - run: npm run typecheck
-      - run:
-          name: Tests
-          command: npx vitest run --reporter=default --reporter=junit --outputFile=test-results/junit.xml
-      - store_test_results:
-          path: test-results
+      - node:
+          with:
+            node-version-file: .nvmrc
+      - node/install-packages
       - run:
           name: Build
           command: npm run build
-          environment:
-            GOOGLE_CLIENT_ID: ci
-            GOOGLE_CLIENT_SECRET: ci
-            SESSION_PASSWORD: ci-only-session-password-32-chars-min
+      - run:
+          name: Test
+          command: circleci testsuite run "unit tests"
+      - store_test_results:
+          path: test-reports
+      - run:
+          name: Lint
+          command: npm run lint
+      - run:
+          name: Typecheck
+          command: npm run typecheck
 
 workflows:
-  verify:
+  main:
     jobs:
-      - verify
+      - build-and-test
