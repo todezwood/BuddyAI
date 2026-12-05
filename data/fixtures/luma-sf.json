@@ -1,0 +1,167 @@
+{
+  "capturedAt": "2026-12-05",
+  "location": "San Francisco, CA",
+  "events": [
+    {
+      "source": "luma", "externalId": "luma:evt-ibGQvHHLfLAuOvu", "title": "! O X I D E ! SECRET SF WAREHOUSE RAVE",
+      "url": "https://luma.com/rwvaltq6", "startAt": "2026-12-20T06:00:00.000Z", "endAt": "2026-12-20T11:30:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": null, "neighborhood": null, "priceCents": 1500, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/xr/0778c493-fa35-4800-97ac-690ef163b859.jpg",
+      "tags": ["edm", "rave", "nightlife", "music"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-dvxSMxROZj4JXW3", "title": "NightFlow",
+      "url": "https://luma.com/5x0wzko6", "startAt": "2026-12-19T03:00:00.000Z", "endAt": "2026-12-19T07:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "HeartLab", "neighborhood": "Mission District", "priceCents": 2500, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/ru/6fb60193-f2f4-499b-9c48-b2d25d431308.png",
+      "tags": ["edm", "dance", "nightlife", "music"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-n0Ex9LMJ9Zh7My3", "title": "NightFlow",
+      "url": "https://luma.com/0ax8ygb0", "startAt": "2027-01-16T03:00:00.000Z", "endAt": "2027-01-16T07:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "HeartLab", "neighborhood": "Mission District", "priceCents": 2500, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/ll/aa238977-7799-4b2b-b01c-b49c97bc725a.png",
+      "tags": ["edm", "dance", "nightlife", "music"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-4U3iI9cnPpzDOrc", "title": "Ableton Sessions 6/6",
+      "url": "https://luma.com/e670ekfa", "startAt": "2026-12-19T22:00:00.000Z", "endAt": "2026-12-20T02:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": null, "neighborhood": "Mission District", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/8b/415ef159-5589-4dc7-ae23-5a4d4006017c.png",
+      "tags": ["edm", "music production", "workshop", "music"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-1zkrDKbqNnnwxHB", "title": "CAG - The Fashion Collective",
+      "url": "https://luma.com/uawo5653", "startAt": "2026-12-13T22:00:00.000Z", "endAt": "2026-12-14T00:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "The Hall SF - Bar & Billiards", "neighborhood": "Mission District", "priceCents": 4000, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/l2/e6ca49d2-a5e0-4138-8ae1-6b9fd72c9279.png",
+      "tags": ["fashion", "networking"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-eErwnVMKX5rB0Y0", "title": "San Francisco Fashion Week | WONDERLAND 4.0",
+      "url": "https://luma.com/nu1mghji", "startAt": "2026-12-20T01:00:00.000Z", "endAt": "2026-12-20T04:30:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "San Francisco", "neighborhood": null, "priceCents": 2000, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/gn/ccd4d58e-00a6-4e7b-aaaa-43a98d084c9d.jpg",
+      "tags": ["fashion", "fashion show", "runway"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-pgZbRCCKctwmRd5", "title": "Open Studios: DEC Women & Femme Clothing Swap (Holiday Edition)",
+      "url": "https://luma.com/5hh3z4j5", "startAt": "2026-12-13T21:00:00.000Z", "endAt": "2026-12-14T01:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "Brave New Spaces", "neighborhood": "SoMa", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/oj/7aba1070-5de5-4f0a-8b21-c64dc6accb97.png",
+      "tags": ["fashion", "thrift", "community"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-Tlz0ehATltkMG4K", "title": "DITA Eyewear Trunk Show",
+      "url": "https://luma.com/qnay7lhw", "startAt": "2026-12-12T19:00:00.000Z", "endAt": "2026-12-13T01:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "Invision Optometry", "neighborhood": "Lower Pacific Heights", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/6s/7a60cd48-efae-4fed-8aba-e21eb82a2c0c.png",
+      "tags": ["fashion", "luxury", "shopping"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-HVTtNJf2iYCGy8u", "title": "Holidaze Market & Light Up the Night Party!",
+      "url": "https://luma.com/kygbsxgx", "startAt": "2026-12-14T00:00:00.000Z", "endAt": "2026-12-14T06:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "The Box Shop", "neighborhood": "India Basin", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/5i/3f9b9425-c0cc-4ed0-ad83-6327b6bd6b7c.png",
+      "tags": ["market", "party", "art", "holiday"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-S9b8cfQM15bd0qd", "title": "Haight St Commons - Rotating Community Potluck - KSCO House",
+      "url": "https://luma.com/v4jbq9rn", "startAt": "2026-12-07T03:00:00.000Z", "endAt": "2026-12-07T04:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "3410 19th St", "neighborhood": "Mission District", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/0t/c79a5dad-1a6b-4a0a-9a60-083709d24418.jpg",
+      "tags": ["food", "dinner", "community"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-PHX0UcLBKWeang8", "title": "Supper club jazz on Broadway: Sunday BBQ dinner with David Hardiman & the Sextet",
+      "url": "https://luma.com/c2sa5srv", "startAt": "2026-12-07T03:00:00.000Z", "endAt": "2026-12-07T06:30:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "435 Broadway", "neighborhood": "North Beach", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/z3/d0884552-a4c8-4657-b7a2-1dd77e988bb0.jpg",
+      "tags": ["jazz", "live music", "food", "dinner", "music"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-ca5rukE8kFNtLoY", "title": "From Berlin, With You in Mind: A Holiday Dinner",
+      "url": "https://luma.com/sf-berlin-holiday-2026", "startAt": "2026-12-09T02:00:00.000Z", "endAt": "2026-12-09T05:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": null, "neighborhood": "Union Square", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/d6/d921d067-faca-4eca-be18-1be626c926f1.png",
+      "tags": ["food", "dinner", "holiday"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-zf0bwE9bJB2fRuA", "title": "tiat exhibition opening | art & technology gallery",
+      "url": "https://luma.com/tiatgallery", "startAt": "2026-12-12T02:30:00.000Z", "endAt": "2026-12-12T04:30:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "tiat", "neighborhood": "Union Square", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/gallery-images/mn/9a91f1ae-cfe3-4b1b-956b-9c618f92003b.png",
+      "tags": ["art", "gallery", "tech"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-PDjht6bSllIbq35", "title": "QUEER ART & CRAFTS FAIR",
+      "url": "https://luma.com/mv4n5c0d", "startAt": "2026-12-13T00:30:00.000Z", "endAt": "2026-12-13T03:30:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "Wave", "neighborhood": "Lower Haight", "priceCents": 800, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/3q/424fc2a1-243f-404c-9283-83ea84f61851.jpg",
+      "tags": ["art", "crafts", "market"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-JhxKtZtLfPqbN2l", "title": "IT'S SNOWING Art Show",
+      "url": "https://luma.com/roz7vx6w", "startAt": "2026-12-12T04:00:00.000Z", "endAt": "2026-12-12T06:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": null, "neighborhood": "SoMa", "priceCents": 2000, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/ey/a246a829-1aae-4d95-8dfb-720b71329a1e.jpg",
+      "tags": ["art", "gallery"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-nqHu6lGM3fddt0r", "title": "SF 20s/30s Mixer at the Asian Art Museum",
+      "url": "https://luma.com/9oahb488", "startAt": "2026-12-06T23:45:00.000Z", "endAt": "2026-12-07T02:45:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "Asian Art Museum", "neighborhood": "Civic Center", "priceCents": 750, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/event-covers/1g/5d559fc7-46f4-4d36-8907-1bc06b6db4ec.jpg",
+      "tags": ["art", "museum", "social", "mixer"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-saDuNt5JVttTWWL", "title": "dorkbot @ TIAT with talks from Ken Goldberg, Scott Snibbe, and Ahna Girshick",
+      "url": "https://luma.com/dorkbot", "startAt": "2026-12-10T03:00:00.000Z", "endAt": "2026-12-10T06:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "tiat", "neighborhood": "Union Square", "priceCents": 2500, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/69/00e21bb6-1906-4857-a826-8789d15c809d.png",
+      "tags": ["art", "tech", "talks"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-eIR9ro0f7QHmzAP", "title": "SUUM. Inaugural Soirée: A Holiday Salon Concert",
+      "url": "https://luma.com/lrdfym95", "startAt": "2026-12-12T02:00:00.000Z", "endAt": "2026-12-12T05:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": null, "neighborhood": "Presidio Heights", "priceCents": 9500, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/94/51b1f785-d41f-4d38-be05-0dcb6ff2cfff.jpg",
+      "tags": ["concert", "classical", "live music", "music"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-k5eeHRUyj8g5ujc", "title": "HIMARI Makes Her San Francisco Symphony Debut",
+      "url": "https://luma.com/0me88b1z", "startAt": "2027-02-26T03:30:00.000Z", "endAt": "2027-02-26T05:30:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "Louise M. Davies Symphony Hall", "neighborhood": "Civic Center", "priceCents": 9500, "soldOut": true,
+      "coverUrl": "https://images.lumacdn.com/uploads/tp/1915b654-0375-4ac0-88a6-8422a91a1e9c.png",
+      "tags": ["concert", "classical", "symphony", "music"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-U5KxIgJEz4mTSy4", "title": "Music: The Gathering",
+      "url": "https://luma.com/jf3da5lf", "startAt": "2026-12-10T02:00:00.000Z", "endAt": "2026-12-10T03:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "The Savoy Tivoli", "neighborhood": "North Beach", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/bj/c06d87c4-70f0-4902-b20b-e25be6c9e603.png",
+      "tags": ["live music", "bar", "music"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-HKo43GwMyHTuV22", "title": "Does it matter which wine glass I use?",
+      "url": "https://luma.com/i3bg44ag", "startAt": "2026-12-18T00:00:00.000Z", "endAt": "2026-12-18T01:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "633 Battery St", "neighborhood": "North Beach", "priceCents": 2000, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/rn/d7611d1d-92aa-4bc2-91dd-d8d7b0c0f12d.png",
+      "tags": ["wine", "tasting", "food"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-WqC8F3RG5hRjxqo", "title": "Dune: Part Three [Pre-release Screening] - Fireworks x LangChain",
+      "url": "https://luma.com/fireworks-imk2", "startAt": "2026-12-17T02:00:00.000Z", "endAt": "2026-12-17T05:45:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "Alamo Drafthouse Cinema New Mission", "neighborhood": "Mission District", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/0i/e40ff2dc-f01c-4de1-96e5-37374b90729c.png",
+      "tags": ["film", "movies", "tech"]
+    },
+    {
+      "source": "luma", "externalId": "luma:evt-pixByjZ5Frzyheq", "title": "Film Screening: Wild Heart",
+      "url": "https://luma.com/3bp15fvy", "startAt": "2026-12-11T02:00:00.000Z", "endAt": "2026-12-11T04:00:00.000Z",
+      "timezone": "America/Los_Angeles", "venue": "Goethe-Institut San Francisco", "neighborhood": "Yerba Buena", "priceCents": 0, "soldOut": false,
+      "coverUrl": "https://images.lumacdn.com/uploads/4u/02282271-6950-4377-aa4e-7aa95e5c7884.png",
+      "tags": ["film", "movies"]
+    }
+  ]
+}
