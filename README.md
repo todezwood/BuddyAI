@@ -64,11 +64,26 @@ app then fails with `relation "..." does not exist`). Every update:
 If the app ever reports a missing table anyway (for example after a migration was pulled some
 other way), run `npm run db:migrate` once by hand, then Republish.
 
+Logs: in Replit, **Tools → Publishing → Logs**. App log lines are tagged by area (`[auth]`,
+`[onboarding]`, `[luma]`) and carry the Buddy user ID, plus the Anthropic `request_id` when a
+Claude call fails. Tokens and OAuth codes are never logged.
+
 ## Event data
 
-Discovery uses real San Francisco events from Luma, captured in
-`data/fixtures/luma-sf.json` (see `data/fixtures/README.md`). Partiful events are added
-by pasting an event link.
+Events come in live through the app; nothing is pre-loaded. `data/fixtures/` is used only by
+tests.
+
+### Luma (`/luma`)
+
+Each user clicks **Connect Luma** and signs in to Luma. Buddy then calls Luma's official MCP
+server (`https://mcp.luma.com`) with that user's token, and only its read-only
+`search_events` tool (`src/lib/luma/mcp.ts`); Luma's write tools are never called.
+
+- Luma has no client registration. Buddy's `client_id` is the URL
+  `${APP_URL}/oauth/luma-client.json`, a JSON document Luma fetches during sign-in, so
+  connecting only works on the public HTTPS deploy. No secrets are needed.
+- Public client with PKCE (S256); tokens are stored per user in `luma_connections` and
+  refreshed automatically.
 
 ### Shows by your Spotify artists (`/music`)
 

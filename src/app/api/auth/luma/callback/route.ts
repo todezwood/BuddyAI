@@ -1,0 +1,57 @@
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { db } from "@/lib/db";
+import { appUrl } from "@/lib/google";
+import { log, logError } from "@/lib/log";
+import { listLumaTools } from "@/lib/luma/mcp";
+import { exchangeLumaCode, LUMA_ISSUER, LUMA_OAUTH_COOKIE } from "@/lib/luma/oauth";
+import { saveLumaTokens } from "@/lib/luma/store";
+import { getSession } from "@/lib/session";
+
+function backToLuma(status: string) {
+  return NextResponse.redirect(`${appUrl()}/luma?luma=${encodeURIComponent(status)}`);
+}
+
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  const cookieStore = await cookies();
+  const [expectedState, verifier] = (cookieStore.get(LUMA_OAUTH_COOKIE)?.value ?? "").split(".");
+  cookieStore.set(LUMA_OAUTH_COOKIE, "", { path: "/api/auth/luma", maxAge: 0 });
+
+  const { userId } = await getSession();
+  if (!userId) return NextResponse.redirect(`${appUrl()}/`);
+
+  const error = url.searchParams.get("error");
+  if (error) {
+    log("luma", "consent not given", { user: userId, error });
+    return backToLuma("denied");
+  }
+  if (!code || !state || !verifier || state !== expectedState) {
+    log("luma", "callback state mismatch", { user: userId });
+    return backToLuma("invalid_state");
+  }
+  // Luma says it sends `iss` (RFC 9207), which guards against a code from another server.
+  const iss = url.searchParams.get("iss");
+  if (iss !== LUMA_ISSUER) {
+    log("luma", "callback issuer mismatch", { user: userId, iss: iss ?? "missing" });
+    return backToLuma("error");
+  }
+
+  try {
+    await saveLumaTokens(db, userId, await exchangeLumaCode(code, verifier));
+  } catch (err) {
+    logError("luma", "connect failed", err, { user: userId });
+    return backToLuma("error");
+  }
+
+  // Record what this account can call, to confirm the search tool is there.
+  try {
+    const tools = await listLumaTools(db, userId);
+    log("luma", "connected", { user: userId, tools: tools.map((tool) => tool.name).join(",") });
+  } catch (err) {
+    logError("luma", "listing tools after connect failed", err, { user: userId });
+  }
+  return backToLuma("connected");
+}

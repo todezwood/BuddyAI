@@ -3,8 +3,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { getLumaConnection } from "@/lib/luma/store";
 import { getMusicTaste, getSpotifyConnection } from "@/lib/music/store";
 import { getOwnCard } from "@/lib/profile/store";
+import { disconnectLuma } from "../luma/actions";
 import { disconnectSpotify } from "../music/actions";
 import { AppShell, Loading } from "../_components/app-shell";
 
@@ -21,10 +23,11 @@ export default function ProfilePage() {
 async function Profile() {
   const user = await getCurrentUser();
   if (!user) redirect("/");
-  const [own, spotify, taste] = await Promise.all([
+  const [own, spotify, taste, luma] = await Promise.all([
     getOwnCard(db, user.id),
     getSpotifyConnection(db, user.id),
     getMusicTaste(db, user.id),
+    getLumaConnection(db, user.id),
   ]);
 
   return (
@@ -106,7 +109,22 @@ async function Profile() {
               </a>
             )}
           </AppRow>
-          <AppRow name="Luma" detail="Discover events near you" status="soon" />
+          <AppRow name="Luma" detail="Discover events near you" status={luma ? "connected" : "off"}>
+            {luma ? (
+              <div className="flex items-center gap-3 text-sm">
+                <Link href="/luma" className="underline">
+                  View
+                </Link>
+                <form action={disconnectLuma}>
+                  <button className="text-neutral-500 underline">Disconnect</button>
+                </form>
+              </div>
+            ) : (
+              <a href="/api/auth/luma" className="text-sm underline">
+                Connect
+              </a>
+            )}
+          </AppRow>
         </ul>
       </section>
 

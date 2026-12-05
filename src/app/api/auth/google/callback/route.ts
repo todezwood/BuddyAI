@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { appUrl, exchangeCode } from "@/lib/google";
 import { db, schema } from "@/lib/db";
+import { log, logError } from "@/lib/log";
 import { setSession } from "@/lib/session";
 import { getOnboardingStage } from "@/lib/profile/store";
 
@@ -14,13 +15,21 @@ export async function GET(request: Request) {
   cookieStore.set("buddy_oauth_state", "", { path: "/", maxAge: 0 });
 
   if (url.searchParams.get("error")) {
+    log("auth", "Google consent not given", { error: url.searchParams.get("error") });
     return NextResponse.redirect(`${appUrl()}/?error=${encodeURIComponent(url.searchParams.get("error")!)}`);
   }
   if (!code || !state || state !== expectedState) {
+    log("auth", "Google callback state mismatch");
     return NextResponse.redirect(`${appUrl()}/?error=invalid_state`);
   }
 
-  const google = await exchangeCode(code);
+  let google: Awaited<ReturnType<typeof exchangeCode>>;
+  try {
+    google = await exchangeCode(code);
+  } catch (error) {
+    logError("auth", "Google code exchange failed", error);
+    return NextResponse.redirect(`${appUrl()}/?error=google_failed`);
+  }
   const [user] = await db
     .insert(schema.users)
     .values({
@@ -43,6 +52,7 @@ export async function GET(request: Request) {
     .returning({ id: schema.users.id });
 
   await setSession({ userId: user.id });
+  log("auth", "signed in", { user: user.id, refresh_token_received: Boolean(google.refreshToken) });
   const stage = await getOnboardingStage(db, user.id);
   return NextResponse.redirect(`${appUrl()}${stage === "done" ? "/" : "/onboarding"}`);
 }
