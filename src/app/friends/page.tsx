@@ -6,25 +6,23 @@ import { db } from "@/lib/db";
 import { listConnections, type Person } from "@/lib/friends/store";
 import { accept, remove } from "./actions";
 import { AddFriendForm } from "./add-friend-form";
+import { AppShell } from "../_components/app-shell";
 
 export default function FriendsPage() {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-4 py-10">
-      <header className="flex flex-col gap-2">
-        <Link href="/" className="text-sm text-neutral-500 underline">
-          Back to Buddy
-        </Link>
-        <h1 className="text-3xl font-semibold tracking-tight">Friends</h1>
-        <p className="text-neutral-600 dark:text-neutral-400">
-          Your agent only talks to your friends&apos; agents, and they only ever see each
-          other&apos;s Friend Cards.
-        </p>
-      </header>
+    <AppShell title="Friends">
+      <Link href="/profile" className="-mt-4 order-first text-sm text-neutral-500 underline">
+        ← Profile
+      </Link>
+      <p className="-mt-2 text-neutral-600 dark:text-neutral-400">
+        Your agent only talks to your friends&apos; agents, and they only ever see each
+        other&apos;s Friend Cards.
+      </p>
       <AddFriendForm />
       <Suspense fallback={<p className="text-neutral-500">Loading…</p>}>
         <Connections />
       </Suspense>
-    </main>
+    </AppShell>
   );
 }
 

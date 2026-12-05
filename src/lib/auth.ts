@@ -10,6 +10,8 @@ export type CurrentUser = {
   pictureUrl: string | null;
   city: string;
   calendarConnected: boolean;
+  // Google granted gmail.send (invite friends who aren't on Buddy by email).
+  gmailSendEnabled: boolean;
 };
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
@@ -24,5 +26,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     pictureUrl: user.pictureUrl,
     city: user.city,
     calendarConnected: Boolean(user.googleRefreshToken),
+    gmailSendEnabled: Boolean(
+      user.googleRefreshToken && user.grantedScopes?.includes("https://www.googleapis.com/auth/gmail.send"),
+    ),
   };
 }

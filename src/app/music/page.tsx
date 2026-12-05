@@ -1,5 +1,6 @@
-import Link from "next/link";
 import { Suspense } from "react";
+import { AppShell } from "../_components/app-shell";
+import { formatWhen } from "../_components/format";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -23,21 +24,15 @@ const button =
 
 export default function MusicPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-4 py-10">
-      <header className="flex flex-col gap-2">
-        <Link href="/" className="text-sm text-neutral-500 underline">
-          ← Home
-        </Link>
-        <h1 className="text-3xl font-semibold tracking-tight">Shows for you</h1>
-        <p className="text-neutral-600 dark:text-neutral-400">
-          Connect Spotify and your Buddy looks for upcoming shows by the artists you actually listen
-          to, on Resident Advisor and Ticketmaster. Your listening stays private to your agent.
-        </p>
-      </header>
+    <AppShell title="Shows for you">
+      <p className="-mt-2 text-neutral-600 dark:text-neutral-400">
+        Your Buddy looks for upcoming shows by the artists you actually listen to, on Resident
+        Advisor and Ticketmaster. Your listening stays private to your agent.
+      </p>
       <Suspense fallback={<p className="text-neutral-500">Loading…</p>}>
         <Music searchParams={searchParams} />
       </Suspense>
-    </main>
+    </AppShell>
   );
 }
 
@@ -213,15 +208,4 @@ function DisconnectButton() {
 
 function Notice({ text }: { text: string }) {
   return <p className="rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900">{text}</p>;
-}
-
-function formatWhen(iso: string, timeZone: string | null) {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: timeZone ?? "America/Los_Angeles",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(iso));
 }
