@@ -5,12 +5,11 @@ import { db } from "@/lib/db";
 import { getLumaConnection } from "@/lib/luma/store";
 import { AppShell, Loading, primaryButton } from "../_components/app-shell";
 import { disconnectLuma } from "./actions";
-import { SearchForm } from "./search-form";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 const NOTICES: Record<string, string> = {
-  connected: "Luma is connected. Your Buddy can now search Luma for events.",
+  connected: "Luma is connected. Ask your Buddy in Chat and it will search Luma for you.",
   denied: "Luma wasn't connected. You can try again any time.",
   invalid_state: "That Luma sign-in expired. Please try again.",
   error: "Something went wrong connecting Luma. Please try again.",
@@ -67,7 +66,10 @@ async function Luma({ searchParams }: { searchParams: SearchParams }) {
           </form>
         </div>
       </section>
-      <SearchForm />
+      <p className="text-sm text-neutral-500">
+        Ask your Buddy on the <a href="/chat" className="underline">Chat</a> tab, e.g. &ldquo;anything fun this
+        weekend?&rdquo;, and it will search Luma for you.
+      </p>
     </>
   );
 }

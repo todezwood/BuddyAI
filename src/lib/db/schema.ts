@@ -32,6 +32,17 @@ export const onboardingConversations = pgTable("onboarding_conversations", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// The ongoing chat with Buddy on the Chat tab, stored exactly as sent to Claude (thinking
+// blocks, tool calls and results, and the per-turn context system messages) and only ever
+// appended to, so earlier thinking blocks stay valid.
+export const buddyConversations = pgTable("buddy_conversations", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  messages: jsonb("messages").$type<BetaMessageParam[]>().notNull().default([]),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Shared with connected friends' agents. Generated from the full profile, approved by the user.
 export const friendCards = pgTable("friend_cards", {
   userId: uuid("user_id")

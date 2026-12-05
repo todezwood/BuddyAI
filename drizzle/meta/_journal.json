@@ -36,6 +36,13 @@
       "when": 1796511392678,
       "tag": "0004_luma_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796514512158,
+      "tag": "0005_buddy_conversations",
+      "breakpoints": true
     }
   ]
 }

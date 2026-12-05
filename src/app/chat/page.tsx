@@ -1,14 +1,19 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { shownEventIds, visibleItems } from "@/lib/chat/history";
+import { getChatHistory } from "@/lib/chat/store";
 import { db } from "@/lib/db";
+import { getEventCards } from "@/lib/events/store";
 import { findShowsForUser } from "@/lib/music/service";
 import { getSpotifyConnection } from "@/lib/music/store";
 import { getOnboardingStage } from "@/lib/profile/store";
 import { AppShell, Loading } from "../_components/app-shell";
 import { formatWhen, SOURCE_NAMES } from "../_components/format";
+import { BuddyChat } from "./buddy-chat";
 
-// Talking with your Buddy. Until two-way agent chat lands, Buddy opens with what it found.
+// Talking with your Buddy: it opens with what it found, then you can ask it anything and it
+// looks things up (src/lib/chat).
 export default function ChatPage() {
   return (
     <AppShell title="Buddy">
@@ -27,7 +32,9 @@ async function Conversation() {
   if (stage === "card") redirect("/onboarding/card");
 
   const firstName = user.name.split(" ")[0];
-  const spotify = await getSpotifyConnection(db, user.id);
+  const [spotify, history] = await Promise.all([getSpotifyConnection(db, user.id), getChatHistory(db, user.id)]);
+  const cards = await getEventCards(db, shownEventIds(history));
+  const items = visibleItems(history, new Map(cards.map((card) => [card.id, card])));
 
   return (
     <div className="flex flex-1 flex-col gap-3">
@@ -44,11 +51,7 @@ async function Conversation() {
           </a>
         </Bubble>
       )}
-      <div className="mt-auto pt-6">
-        <div className="rounded-full border border-neutral-200 px-5 py-3 text-sm text-neutral-400 dark:border-neutral-800">
-          Chatting back with your Buddy is coming next.
-        </div>
-      </div>
+      <BuddyChat initialItems={items} />
     </div>
   );
 }
