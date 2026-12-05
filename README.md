@@ -57,9 +57,12 @@ Replit keeps a separate **Production Database** and, when you publish, copies th
 development database *before* publishing, or production ends up without the new tables (the
 app then fails with `relation "..." does not exist`). Every update:
 
-1. In the Replit Shell: `git pull --no-rebase --no-edit https://github.com/todezwood/BuddyAI.git main`
-2. In the Replit Shell: `npm run db:migrate` (safe to run every time; prints `migrations applied`)
-3. Click **Republish**.
+1. In the Replit Shell: `npm run update`. It pulls `main` from GitHub and runs `npm run db:migrate`
+   only when the update changes files under `drizzle/`; otherwise it says it skipped migrating.
+2. Click **Republish**.
+
+If the app ever reports a missing table anyway (for example after a migration was pulled some
+other way), run `npm run db:migrate` once by hand, then Republish.
 
 ## Event data
 
