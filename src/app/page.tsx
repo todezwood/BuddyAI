@@ -100,9 +100,14 @@ async function OnboardingStatus({ userId }: { userId: string }) {
           </li>
         ))}
       </ul>
-      <a href="/onboarding/card" className="w-fit text-sm underline">
-        Edit my Friend Card
-      </a>
+      <div className="flex gap-4 text-sm">
+        <a href="/onboarding/card" className="underline">
+          Edit my Friend Card
+        </a>
+        <a href="/friends" className="underline">
+          Friends
+        </a>
+      </div>
     </div>
   );
 }

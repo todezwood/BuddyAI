@@ -22,7 +22,7 @@ describe("database schema", () => {
       userId: alex.id,
       card: { summary: "EDM head", interests: [{ category: "music", tag: "EDM", level: "high" }] },
     });
-    await db.insert(schema.connections).values({ userA: alex.id, userB: jordan.id, status: "accepted" });
+    await db.insert(schema.connections).values({ userA: alex.id, userB: jordan.id, status: "accepted", requestedBy: alex.id });
 
     const cards = await db.select().from(schema.friendCards).where(eq(schema.friendCards.userId, alex.id));
     expect(cards).toHaveLength(1);

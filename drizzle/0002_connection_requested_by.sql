@@ -1,0 +1,2 @@
+ALTER TABLE "connections" ADD COLUMN "requested_by" uuid NOT NULL;--> statement-breakpoint
+ALTER TABLE "connections" ADD CONSTRAINT "connections_requested_by_users_id_fk" FOREIGN KEY ("requested_by") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;

@@ -15,6 +15,13 @@
       "when": 1796504128655,
       "tag": "0001_onboarding_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796505405244,
+      "tag": "0002_connection_requested_by",
+      "breakpoints": true
     }
   ]
 }
