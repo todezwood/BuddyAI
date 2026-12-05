@@ -1,5 +1,12 @@
 export type EventSource = "luma" | "partiful" | "manual" | "resident_advisor" | "ticketmaster";
 
+export const SOURCE_NAMES: Record<string, string> = {
+  resident_advisor: "Resident Advisor",
+  ticketmaster: "Ticketmaster",
+  luma: "Luma",
+  partiful: "Partiful",
+};
+
 export type NormalizedEvent = {
   source: EventSource;
   externalId: string;

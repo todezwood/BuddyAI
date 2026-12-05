@@ -8,8 +8,9 @@ import { exchangeLumaCode, LUMA_ISSUER, LUMA_OAUTH_COOKIE } from "@/lib/luma/oau
 import { saveLumaConnection } from "@/lib/luma/store";
 import { getSession } from "@/lib/session";
 
-function backToLuma(status: string) {
-  return NextResponse.redirect(`${appUrl()}/luma?luma=${encodeURIComponent(status)}`);
+// Luma lives under Profile → Connected apps; ?luma= picks the notice shown there.
+function backToProfile(status: string) {
+  return NextResponse.redirect(`${appUrl()}/profile?luma=${encodeURIComponent(status)}`);
 }
 
 export async function GET(request: Request) {
@@ -26,25 +27,25 @@ export async function GET(request: Request) {
   const error = url.searchParams.get("error");
   if (error) {
     log("luma", "consent not given", { user: userId, error });
-    return backToLuma("denied");
+    return backToProfile("denied");
   }
   // The connection must finish under the same Buddy account that started it.
   if (!code || !state || !verifier || state !== expectedState || startedBy !== userId) {
     log("luma", "callback state mismatch", { user: userId });
-    return backToLuma("invalid_state");
+    return backToProfile("invalid_state");
   }
   // Luma says it sends `iss` (RFC 9207), which guards against a code from another server.
   const iss = url.searchParams.get("iss");
   if (iss !== LUMA_ISSUER) {
     log("luma", "callback issuer mismatch", { user: userId, iss: iss ?? "missing" });
-    return backToLuma("error");
+    return backToProfile("error");
   }
 
   try {
     await saveLumaConnection(db, userId, await exchangeLumaCode(code, verifier));
   } catch (err) {
     logError("luma", "connect failed", err, { user: userId });
-    return backToLuma("error");
+    return backToProfile("error");
   }
 
   // Record what this account can call, to confirm the search tool is there.
@@ -54,5 +55,5 @@ export async function GET(request: Request) {
   } catch (err) {
     logError("luma", "listing tools after connect failed", err, { user: userId });
   }
-  return backToLuma("connected");
+  return backToProfile("connected");
 }

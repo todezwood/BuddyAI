@@ -87,3 +87,31 @@ async function refresh(db: Db, city: string, now: Date, fetchers: MusicFetchers)
     }),
   );
 }
+
+export type SourceStatus = {
+  source: Source;
+  state: "ok" | "blocked" | "error" | "not_configured" | "unsupported_city" | "never";
+  fetchedAt: Date | null;
+  eventCount: number | null;
+};
+
+// What each show source last did for this city, for the Profile page. Reads the fetch log
+// only; it never starts a fetch.
+export async function getMusicSourceStatus(db: Db, city: string): Promise<SourceStatus[]> {
+  const covered: Record<Source, boolean> = {
+    resident_advisor: Boolean(raAreaForCity(city)),
+    ticketmaster: Boolean(tmAreaForCity(city)),
+  };
+  const sources: Source[] = ["resident_advisor", "ticketmaster"];
+  return Promise.all(
+    sources.map(async (source): Promise<SourceStatus> => {
+      if (source === "ticketmaster" && !process.env.TICKETMASTER_API_KEY) {
+        return { source, state: "not_configured", fetchedAt: null, eventCount: null };
+      }
+      if (!covered[source]) return { source, state: "unsupported_city", fetchedAt: null, eventCount: null };
+      const last = await lastSourceFetch(db, source, city);
+      if (!last) return { source, state: "never", fetchedAt: null, eventCount: null };
+      return { source, state: last.status, fetchedAt: last.fetchedAt, eventCount: last.eventCount };
+    }),
+  );
+}
