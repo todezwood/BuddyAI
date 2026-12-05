@@ -30,10 +30,23 @@ function createDb(): Db {
 // than one thread, which no in-memory cache can span; that's why `npm run dev` puts
 // pglite-server in front of .pglite instead of opening it here.
 const globalForDb = globalThis as unknown as { buddyDb?: Db };
-export const db: Db = (globalForDb.buddyDb ??= createDb());
+function getDb(): Db {
+  return (globalForDb.buddyDb ??= createDb());
+}
 
-export async function runMigrations(target: Db = db) {
-  if (process.env.DATABASE_URL && target === db) {
+// Connects on first use, so importing this module (as `next build` does in several workers
+// at once) never opens a database.
+export const db: Db = new Proxy({} as Db, {
+  get(_, prop) {
+    const real = getDb();
+    const value = Reflect.get(real, prop, real);
+    return typeof value === "function" ? value.bind(real) : value;
+  },
+});
+
+export async function runMigrations() {
+  const target = getDb();
+  if (process.env.DATABASE_URL) {
     await migratePg(target as unknown as Parameters<typeof migratePg>[0], MIGRATIONS);
   } else {
     await migratePglite(target, MIGRATIONS);
