@@ -1,4 +1,5 @@
 import "server-only";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { sealData, unsealData } from "iron-session";
 
@@ -18,6 +19,8 @@ function password() {
 export async function getSession(): Promise<SessionData> {
   const cookie = (await cookies()).get(COOKIE_NAME)?.value;
   if (!cookie) return {};
+  // unsealData checks expiry against the current time, which must happen at request time.
+  await io();
   try {
     return await unsealData<SessionData>(cookie, { password: password(), ttl: MAX_AGE });
   } catch {
