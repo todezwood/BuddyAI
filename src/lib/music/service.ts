@@ -6,7 +6,7 @@ import { MUSIC_WINDOW_DAYS, refreshCityMusicEvents } from "@/lib/events/ingest";
 import { matchConcerts, type ConcertMatch } from "./match";
 import type { TasteArtist } from "./taste";
 import {
-  deleteSpotifyData,
+  deleteSpotifyConnectionIfCurrent,
   getMusicTaste,
   getSpotifyConnection,
   saveMusicTaste,
@@ -37,15 +37,28 @@ export async function loadMusicTaste(
 
   try {
     const { artists, refreshToken } = await fetchMusicTaste(connection.refreshToken);
-    if (refreshToken !== connection.refreshToken) await updateSpotifyRefreshToken(db, userId, refreshToken);
+    // Disconnect may have run while Spotify was answering. Only the connection that started
+    // this read may save its result, or a disconnected account would get its artists back.
+    const current = await getSpotifyConnection(db, userId);
+    if (!current || current.connectedAt.getTime() !== connection.connectedAt.getTime()) {
+      if (!current) return { status: "not_connected" };
+      // The user reconnected: read with the new connection (once), never return these artists.
+      if (!retried) return loadMusicTaste(db, userId, { force, retried: true });
+      const latest = await getMusicTaste(db, userId);
+      return latest ? { status: "ok", taste: latest } : { status: "not_connected" };
+    }
+    if (refreshToken !== connection.refreshToken) {
+      await updateSpotifyRefreshToken(db, userId, connection.connectedAt, refreshToken);
+    }
     await saveMusicTaste(db, userId, artists);
     return { status: "ok", taste: { artists, fetchedAt: new Date() } };
   } catch (error) {
     if (error instanceof SpotifyReconnectNeeded) {
-      if (await deleteSpotifyData(db, userId, { onlyIfRefreshToken: connection.refreshToken })) {
+      // Forget only the connection and token Spotify rejected. If the user reconnected, or a
+      // parallel refresh saved a rotated token, keep that and read again with it (once).
+      if (await deleteSpotifyConnectionIfCurrent(db, userId, connection.connectedAt, connection.refreshToken)) {
         return { status: "reconnect" };
       }
-      // Another lookup rotated the token meanwhile; read again with the new one.
       if (!retried) return loadMusicTaste(db, userId, { force, retried: true });
       return cached ? { status: "ok", taste: cached } : { status: "reconnect" };
     }

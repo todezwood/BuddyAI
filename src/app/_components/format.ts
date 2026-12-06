@@ -47,9 +47,23 @@ export function formatPrice(cents: number | null) {
   return `from $${(cents / 100).toFixed(0)}`;
 }
 
-export const SOURCE_NAMES: Record<string, string> = {
-  resident_advisor: "Resident Advisor",
-  ticketmaster: "Ticketmaster",
-  luma: "Luma",
-  partiful: "Partiful",
-};
+export { SOURCE_NAMES } from "@/lib/events/types";
+
+// "Saturday, December 19" for a "YYYY-MM-DD" calendar day (no time zone shift).
+export function formatDayKey(dayKey: string) {
+  const [y, m, d] = dayKey.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+// "December 2026" for a "YYYY-MM" month.
+export function formatMonthKey(monthKey: string) {
+  const [y, m] = monthKey.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" }).format(
+    new Date(Date.UTC(y, m - 1, 1)),
+  );
+}

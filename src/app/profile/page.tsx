@@ -2,36 +2,67 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
+import { DEFAULT_TZ } from "@/lib/calendar/dates";
 import { db } from "@/lib/db";
+import { getMusicSourceStatus, type SourceStatus } from "@/lib/events/ingest";
+import { SOURCE_NAMES } from "@/lib/events/types";
 import { getLumaConnection } from "@/lib/luma/store";
-import { getMusicTaste, getSpotifyConnection } from "@/lib/music/store";
+import { loadMusicTaste } from "@/lib/music/service";
+import type { TasteArtist } from "@/lib/music/taste";
 import { getOwnCard } from "@/lib/profile/store";
-import { disconnectLuma } from "../luma/actions";
-import { disconnectSpotify } from "../music/actions";
 import { AppShell, Loading } from "../_components/app-shell";
+import { AppRow, Notice } from "../_components/ui";
+import { disconnectLuma, disconnectSpotify, refreshSpotify } from "./actions";
 
-export default function ProfilePage() {
+type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+// Status the Spotify and Luma OAuth callbacks send back as ?spotify= / ?luma=.
+const NOTICES: Record<"spotify" | "luma", Record<string, string>> = {
+  spotify: {
+    connected: "Spotify is connected. Your Buddy will suggest shows by your artists on your Calendar.",
+    denied: "Spotify wasn't connected. You can try again any time.",
+    invalid_state: "That Spotify sign-in expired. Please try again.",
+    not_allowlisted:
+      "Buddy's Spotify app is in development mode, so each Spotify account has to be added to its allowlist first. Ask the Buddy owner to add your Spotify email, then try again.",
+    error: "Something went wrong talking to Spotify. Please try again.",
+  },
+  luma: {
+    connected: "Luma is connected. Ask your Buddy in Chat and it will search Luma for you.",
+    denied: "Luma wasn't connected. You can try again any time.",
+    invalid_state: "That Luma sign-in expired. Please try again.",
+    error: "Something went wrong connecting Luma. Please try again.",
+  },
+};
+
+export default function ProfilePage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <AppShell title="Profile">
       <Suspense fallback={<Loading />}>
-        <Profile />
+        <Profile searchParams={searchParams} />
       </Suspense>
     </AppShell>
   );
 }
 
-async function Profile() {
+async function Profile({ searchParams }: { searchParams: SearchParams }) {
   const user = await getCurrentUser();
   if (!user) redirect("/");
-  const [own, spotify, taste, luma] = await Promise.all([
-    getOwnCard(db, user.id),
-    getSpotifyConnection(db, user.id),
-    getMusicTaste(db, user.id),
-    getLumaConnection(db, user.id),
-  ]);
+  const params = await searchParams;
+  const notices = (["spotify", "luma"] as const)
+    .map((key) => {
+      const value = params[key];
+      return typeof value === "string" && Object.hasOwn(NOTICES[key], value) ? NOTICES[key][value] : null;
+    })
+    .filter((n): n is string => n !== null);
+
+  const [own, luma] = await Promise.all([getOwnCard(db, user.id), getLumaConnection(db, user.id)]);
 
   return (
     <>
+      {notices.map((text) => (
+        <Notice key={text} text={text} />
+      ))}
+
       <section className="flex items-center gap-4">
         {user.pictureUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -82,39 +113,22 @@ async function Profile() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Connected apps</h2>
-        <ul className="flex flex-col divide-y divide-neutral-200 rounded-2xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+        <ul className={listBox}>
           <GoogleCalendarRow user={user} />
           <GmailRow user={user} />
+          <Suspense fallback={<AppRow name="Spotify" detail="Checking…" status="info" />}>
+            <SpotifyRow userId={user.id} />
+          </Suspense>
           <AppRow
-            name="Spotify"
-            detail={
-              spotify
-                ? `Top and followed artists${taste ? ` · ${taste.artists.length} artists` : ""}`
-                : "Find shows by the artists you listen to"
-            }
-            status={spotify ? "connected" : "off"}
+            name="Luma"
+            detail="Ask Buddy in Chat and it searches public Luma events for you. Events you register for usually reach your Calendar through Luma&apos;s Google Calendar invite."
+            status={luma ? "connected" : "off"}
           >
-            {spotify ? (
-              <div className="flex items-center gap-3 text-sm">
-                <Link href="/music" className="underline">
-                  View
-                </Link>
-                <form action={disconnectSpotify}>
-                  <button className="text-neutral-500 underline">Disconnect</button>
-                </form>
-              </div>
-            ) : (
-              <a href="/api/auth/spotify" className="text-sm underline">
-                Connect
-              </a>
-            )}
-          </AppRow>
-          <AppRow name="Luma" detail="Discover events near you" status={luma ? "connected" : "off"}>
             {luma ? (
               <div className="flex items-center gap-3 text-sm">
-                <Link href="/luma" className="underline">
-                  View
-                </Link>
+                <a href="/api/auth/luma" className="underline">
+                  Reconnect
+                </a>
                 <form action={disconnectLuma}>
                   <button className="text-neutral-500 underline">Disconnect</button>
                 </form>
@@ -128,6 +142,10 @@ async function Profile() {
         </ul>
       </section>
 
+      <Suspense fallback={null}>
+        <ShowSources city={user.city} />
+      </Suspense>
+
       <form action="/api/auth/logout" method="post">
         <button className="text-sm text-neutral-500 underline">Sign out</button>
       </form>
@@ -135,14 +153,21 @@ async function Profile() {
   );
 }
 
+const listBox =
+  "flex flex-col divide-y divide-neutral-200 rounded-2xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800";
+
 function GoogleCalendarRow({ user }: { user: CurrentUser }) {
   return (
     <AppRow
       name="Google Calendar"
-      detail="Free/busy for scheduling, and adds plans you agree to"
+      detail="Your events appear on your Buddy calendar. Agents only ever see when you're busy, and add plans you agree to."
       status={user.calendarConnected ? "connected" : "off"}
     >
-      {user.calendarConnected ? null : (
+      {user.calendarConnected ? (
+        <Link href="/calendar" className="text-sm underline">
+          View
+        </Link>
+      ) : (
         <a href="/api/auth/google" className="text-sm underline">
           Reconnect
         </a>
@@ -161,33 +186,146 @@ function GmailRow({ user }: { user: CurrentUser }) {
   );
 }
 
-function AppRow({
-  name,
-  detail,
-  status,
-  children,
-}: {
-  name: string;
-  detail: string;
-  status: "connected" | "off" | "soon";
-  children?: React.ReactNode;
-}) {
+async function SpotifyRow({ userId }: { userId: string }) {
+  let state: Awaited<ReturnType<typeof loadMusicTaste>> | "error";
+  try {
+    state = await loadMusicTaste(db, userId);
+  } catch (error) {
+    // Connected, but Spotify failed and there's no earlier snapshot to fall back on.
+    console.error("Loading Spotify artists failed", error);
+    state = "error";
+  }
+
+  if (state === "error") {
+    return (
+      <AppRow name="Spotify" detail="Couldn't reach Spotify just now." status="connected">
+        <div className="flex items-center gap-3 text-sm">
+          <form action={refreshSpotify}>
+            <button className="underline">Try again</button>
+          </form>
+          <SpotifyDisconnect />
+        </div>
+      </AppRow>
+    );
+  }
+
+  if (state.status === "not_connected" || state.status === "reconnect") {
+    return (
+      <AppRow
+        name="Spotify"
+        detail={
+          state.status === "reconnect"
+            ? "Spotify access expired or was revoked. Connect again to keep finding shows."
+            : "Find shows by the artists you listen to. Buddy reads your top and followed artists only."
+        }
+        status={state.status === "reconnect" ? "reconnect" : "off"}
+      >
+        <a href="/api/auth/spotify" className="text-sm underline">
+          Connect
+        </a>
+      </AppRow>
+    );
+  }
+
+  if (state.status === "not_allowlisted") {
+    return (
+      <AppRow name="Spotify" detail={NOTICES.spotify.not_allowlisted} status="reconnect">
+        <SpotifyDisconnect />
+      </AppRow>
+    );
+  }
+
+  const { artists } = state.taste;
   return (
-    <li className="flex items-center justify-between gap-4 px-5 py-4">
-      <div className="min-w-0">
-        <p className="font-medium">{name}</p>
-        <p className="text-sm text-neutral-500">{detail}</p>
+    <AppRow
+      name="Spotify"
+      detail={`Top and followed artists · ${artists.length} artists. Shows by them appear on your Calendar as suggestions.`}
+      status="connected"
+      extra={<TopArtists artists={artists} />}
+    >
+      <div className="flex items-center gap-3 text-sm">
+        <form action={refreshSpotify}>
+          <button className="underline">Refresh</button>
+        </form>
+        <SpotifyDisconnect />
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        {status === "connected" ? (
-          <span className="text-sm text-green-700 dark:text-green-400">Connected</span>
-        ) : status === "soon" ? (
-          <span className="text-sm text-neutral-500">Coming soon</span>
-        ) : (
-          <span className="text-sm text-neutral-500">Not connected</span>
-        )}
-        {children}
+    </AppRow>
+  );
+}
+
+function SpotifyDisconnect() {
+  return (
+    <form action={disconnectSpotify}>
+      <button className="text-sm text-neutral-500 underline">Disconnect</button>
+    </form>
+  );
+}
+
+function TopArtists({ artists }: { artists: TasteArtist[] }) {
+  if (!artists.length) {
+    return (
+      <p className="text-sm text-neutral-500">
+        Spotify didn&apos;t return any top or followed artists yet. Listen a bit more, then hit Refresh.
+      </p>
+    );
+  }
+  return (
+    <details className="group">
+      <summary className="cursor-pointer text-sm text-neutral-500 select-none">
+        Your artists <span className="group-open:hidden">(show)</span>
+      </summary>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {artists.slice(0, 30).map((a) => (
+          <li
+            key={a.spotifyId}
+            className="flex items-center gap-2 rounded-full border border-neutral-300 py-1 pl-1 pr-3 text-sm dark:border-neutral-700"
+          >
+            {a.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={a.imageUrl} alt="" className="h-6 w-6 rounded-full object-cover" />
+            ) : (
+              <span className="h-6 w-6 rounded-full bg-neutral-200 dark:bg-neutral-800" />
+            )}
+            {a.name}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function sourceDetail(s: SourceStatus, city: string): string {
+  switch (s.state) {
+    case "ok":
+      return `${s.eventCount ?? 0} shows in ${city} as of ${s.fetchedAt?.toLocaleDateString("en-US", { timeZone: DEFAULT_TZ, month: "short", day: "numeric" })}`;
+    case "never":
+      return "Checked the first time you open your Calendar with Spotify connected";
+    case "blocked":
+      return "Not answering Buddy right now, so its shows may be out of date";
+    case "error":
+      return "Couldn't be reached last time; Buddy retries within the hour";
+    case "not_configured":
+      return "Waiting on an API key";
+    case "unsupported_city":
+      return `Doesn't cover ${city} yet`;
+  }
+}
+
+async function ShowSources({ city }: { city: string }) {
+  const sources = await getMusicSourceStatus(db, city);
+  return (
+    <section className="flex flex-col gap-3">
+      <div>
+        <h2 className="text-lg font-medium">Show sources</h2>
+        <p className="text-sm text-neutral-500">
+          Where Buddy looks for shows by your Spotify artists. Nothing to connect.
+        </p>
       </div>
-    </li>
+      <ul className={listBox}>
+        {sources.map((s) => (
+          <AppRow key={s.source} name={SOURCE_NAMES[s.source]} detail={sourceDetail(s, city)} status="info" />
+        ))}
+      </ul>
+    </section>
   );
 }
