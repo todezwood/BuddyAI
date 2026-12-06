@@ -8,7 +8,7 @@ import { MUSIC_WINDOW_DAYS } from "@/lib/events/ingest";
 import { findShowsForUser } from "@/lib/music/service";
 import { getSpotifyConnection } from "@/lib/music/store";
 import { DEFAULT_TZ, monthGrid, utcWindow } from "./dates";
-import { mergeCalendar, toItemsFromGoogle, toItemsFromPlans, toItemsFromShows, type CalendarItem } from "./merge";
+import { mergeCalendar, toEvidenceFromGoogle, toItemsFromGoogle, toItemsFromPlans, toItemsFromShows, type CalendarItem } from "./merge";
 import { getScheduledPlans } from "./plans";
 
 export type CalendarWarning =
@@ -77,8 +77,11 @@ export async function getCalendarMonth(
   }
 
   const range = { first: firstDay, last: lastDay };
+  const googleEvents = google.status === "fulfilled" && google.value ? google.value : [];
   const items = mergeCalendar({
-    google: google.status === "fulfilled" && google.value ? toItemsFromGoogle(google.value, timeZone, range) : [],
+    // Display items are clipped to the grid; matching still sees every fetched event.
+    google: toItemsFromGoogle(googleEvents, timeZone, range),
+    evidence: toEvidenceFromGoogle(googleEvents, timeZone),
     plans: plans.status === "fulfilled" ? toItemsFromPlans(plans.value, timeZone, range) : [],
     suggested:
       shows.status === "fulfilled" && shows.value

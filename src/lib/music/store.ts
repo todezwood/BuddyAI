@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { schema, type Db } from "@/lib/db";
 import type { TasteArtist } from "./taste";
 
@@ -35,6 +35,25 @@ export async function updateSpotifyRefreshToken(db: Db, userId: string, refreshT
 export async function deleteSpotifyData(db: Db, userId: string) {
   await db.delete(schema.spotifyConnections).where(eq(schema.spotifyConnections.userId, userId));
   await db.delete(schema.musicTaste).where(eq(schema.musicTaste.userId, userId));
+}
+
+// Forget one specific connection (the one Spotify just rejected). If the user reconnected in
+// the meantime, the new connection has a different connectedAt and is left alone.
+// Returns whether anything was deleted.
+export async function deleteSpotifyConnectionIfCurrent(db: Db, userId: string, connectedAt: Date) {
+  const deleted = await db
+    .delete(schema.spotifyConnections)
+    .where(
+      and(
+        eq(schema.spotifyConnections.userId, userId),
+        // Postgres keeps microseconds; a JS Date only has milliseconds.
+        sql`date_trunc('milliseconds', ${schema.spotifyConnections.connectedAt}) = ${connectedAt.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ userId: schema.spotifyConnections.userId });
+  if (!deleted.length) return false;
+  await db.delete(schema.musicTaste).where(eq(schema.musicTaste.userId, userId));
+  return true;
 }
 
 export async function saveMusicTaste(db: Db, userId: string, artists: TasteArtist[]) {

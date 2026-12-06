@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { GoogleCalendarEvent } from "@/lib/google";
 import type { ConcertMatch } from "@/lib/music/match";
-import { findLumaLink, groupByDay, mergeCalendar, toItemsFromGoogle, toItemsFromPlans, toItemsFromShows } from "./merge";
+import {
+  findLumaLink,
+  groupByDay,
+  mergeCalendar,
+  toEvidenceFromGoogle,
+  toItemsFromGoogle,
+  toItemsFromPlans,
+  toItemsFromShows,
+} from "./merge";
 
 const TZ = "America/Los_Angeles";
 
@@ -164,6 +172,18 @@ describe("mergeCalendar", () => {
       suggested: toItemsFromShows([show("9", "2026-12-27T04:00:00Z")], TZ),
     });
     expect(items.map((i) => i.kind)).toEqual(["plan"]);
+  });
+
+  it("matches suggestions against fetched Google events outside the grid", () => {
+    const range = { first: "2026-11-29", last: "2027-01-02" };
+    // Nov 28 is fetched (the window is padded a day) but not shown on December's grid.
+    const fetched = [g("nov28", { start: { dateTime: "2026-11-28T12:00:00-08:00" }, description: "Bought https://ra.co/events/5" })];
+    const items = mergeCalendar({
+      google: toItemsFromGoogle(fetched, TZ, range),
+      evidence: toEvidenceFromGoogle(fetched, TZ),
+      suggested: toItemsFromShows([show("5", "2026-12-12T04:00:00Z")], TZ),
+    });
+    expect(items).toEqual([]);
   });
 
   it("sorts by day, all-day first, then time, plans before Google before suggestions", () => {

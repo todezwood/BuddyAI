@@ -6,7 +6,7 @@ import { MUSIC_WINDOW_DAYS, refreshCityMusicEvents } from "@/lib/events/ingest";
 import { matchConcerts, type ConcertMatch } from "./match";
 import type { TasteArtist } from "./taste";
 import {
-  deleteSpotifyData,
+  deleteSpotifyConnectionIfCurrent,
   getMusicTaste,
   getSpotifyConnection,
   saveMusicTaste,
@@ -37,15 +37,17 @@ export async function loadMusicTaste(db: Db, userId: string, { force = false } =
     // this read may save its result, or a disconnected account would get its artists back.
     const current = await getSpotifyConnection(db, userId);
     if (!current || current.connectedAt.getTime() !== connection.connectedAt.getTime()) {
-      return current ? loadMusicTaste(db, userId) : { status: "not_connected" };
+      return current ? loadMusicTaste(db, userId, { force }) : { status: "not_connected" };
     }
     if (refreshToken !== connection.refreshToken) await updateSpotifyRefreshToken(db, userId, refreshToken);
     await saveMusicTaste(db, userId, artists);
     return { status: "ok", taste: { artists, fetchedAt: new Date() } };
   } catch (error) {
     if (error instanceof SpotifyReconnectNeeded) {
-      await deleteSpotifyData(db, userId);
-      return { status: "reconnect" };
+      // Forget only the connection Spotify rejected. If the user reconnected meanwhile, keep
+      // the new one and read with it instead.
+      if (await deleteSpotifyConnectionIfCurrent(db, userId, connection.connectedAt)) return { status: "reconnect" };
+      return loadMusicTaste(db, userId, { force });
     }
     if (error instanceof SpotifyNotAllowlisted) return { status: "not_allowlisted" };
     // Spotify hiccup: keep showing yesterday's artists if we have them.

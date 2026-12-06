@@ -39,6 +39,17 @@ export type PlanRow = {
 
 type Internal = CalendarItem & { ref: string; text: string };
 
+// What suggestion matching needs from an event: its day, title and searchable text.
+export type Evidence = Pick<Internal, "dayKey" | "title" | "text">;
+
+function googleTitle(e: GoogleCalendarEvent) {
+  return e.summary?.trim() || "(No title)";
+}
+
+function googleText(e: GoogleCalendarEvent) {
+  return [e.summary, e.location, e.description].filter(Boolean).join("\n").toLowerCase();
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LUMA_LINK = /https?:\/\/(?:lu\.ma|(?:www\.)?luma\.com)\/[^\s"'<>)\]]+/i;
 
@@ -84,12 +95,12 @@ export function toItemsFromGoogle(events: GoogleCalendarEvent[], timeZone: strin
       ...emptyItem(),
       kind: "google" as const,
       ref: e.id,
-      title: e.summary?.trim() || "(No title)",
+      title: googleTitle(e),
       timeZone,
       location: e.location && e.location !== luma ? e.location : null,
       url: luma ?? e.htmlLink ?? null,
       badge: luma ? "Luma" : null,
-      text: [e.summary, e.location, e.description].filter(Boolean).join("\n").toLowerCase(),
+      text: googleText(e),
     };
     const id = `google:${e.id}`;
 
@@ -105,6 +116,15 @@ export function toItemsFromGoogle(events: GoogleCalendarEvent[], timeZone: strin
     const start = new Date(e.start.dateTime).toISOString();
     const end = e.end?.dateTime ? new Date(e.end.dateTime).toISOString() : null;
     return spread({ ...base, allDay: false, start, end }, id, timedDays(start, end, timeZone, range));
+  });
+}
+
+// Every fetched Google event as matching evidence, one entry each (no per-day expansion), so
+// events outside the visible grid still stop a show from being suggested again.
+export function toEvidenceFromGoogle(events: GoogleCalendarEvent[], timeZone: string): Evidence[] {
+  return events.flatMap((e) => {
+    const dayKey = e.start.date ?? (e.start.dateTime ? localDayKey(e.start.dateTime, timeZone) : null);
+    return dayKey ? [{ dayKey, title: googleTitle(e), text: googleText(e) }] : [];
   });
 }
 
@@ -169,17 +189,20 @@ export function mergeCalendar({
   google = [],
   plans = [],
   suggested = [],
+  evidence: extraEvidence = [],
 }: {
   google?: Internal[];
   plans?: Internal[];
   suggested?: Internal[];
+  // More events to match suggestions against without displaying them.
+  evidence?: Evidence[];
 }): CalendarItem[] {
   const planRefs = new Set(plans.map((p) => p.ref));
   const keptGoogle = google.filter((g) => !planRefs.has(g.ref));
   const committed = [...plans, ...keptGoogle];
   // Match suggestions against every Google event, including ones folded into a plan: the
   // Google copy may hold the ticket link the plan row lacks.
-  const evidence = [...plans, ...google];
+  const evidence: Evidence[] = [...plans, ...google, ...extraEvidence];
 
   const keptSuggested = suggested.filter((s) => {
     // The whole link: …/events/1 must not match …/events/10.
