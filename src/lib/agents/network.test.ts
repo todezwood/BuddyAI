@@ -477,6 +477,24 @@ describe("agent network: review fixes", () => {
     expect(await noticesForContext(db, alex, 0)).toContain("the user is the organizer: they asked you for it in chat");
   });
 
+  it("lists plans still waiting on an answer first, so the limit never hides one", async () => {
+    const { db, alex, jordan } = await network();
+    const window = { windowStart: NOW, windowEnd: new Date(NOW.getTime() + 86400_000), expiresAt: new Date(NOW.getTime() + 86400_000) };
+    const [open, newer] = await db
+      .insert(schema.plans)
+      .values([
+        { organizerId: alex, origin: "chat", kind: "flexible", title: "Open invite", status: "proposed", updatedAt: NOW, ...window },
+        { organizerId: alex, origin: "chat", kind: "flexible", title: "Already answered", status: "confirmed", updatedAt: new Date(NOW.getTime() + 3600_000), ...window },
+      ])
+      .returning();
+    await db.insert(schema.planParticipants).values([
+      { planId: open.id, userId: jordan, role: "invitee", attending: true, humanStatus: "pending" },
+      { planId: newer.id, userId: jordan, role: "invitee", attending: true, humanStatus: "accepted" },
+    ]);
+    expect((await listMyPlans(db, jordan, 1)).map((p) => p.title)).toEqual(["Open invite"]);
+    expect((await listMyPlans(db, jordan)).map((p) => p.title)).toEqual(["Open invite", "Already answered"]);
+  });
+
   it("tells Buddy who organized a plan and whether the daily scout found it", () => {
     expect(howItStarted({ origin: "scout", role: "organizer", organizerName: "Jarmar" })).toContain(
       "the user is the organizer, but didn't ask for it: your daily scout found this event",

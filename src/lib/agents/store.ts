@@ -217,7 +217,15 @@ export async function listMyPlans(db: Db, userId: string, limit = 20): Promise<P
         ),
       ),
     )
-    .orderBy(desc(schema.plans.updatedAt))
+    // Plans still waiting on this person's answer come first, so the limit never drops one:
+    // after a chat reset this list is the only place an open invite still shows (the same
+    // rule as canRespond in toView).
+    .orderBy(
+      desc(
+        sql`coalesce(${schema.planParticipants.attending} and ${schema.planParticipants.humanStatus} = 'pending' and ${schema.plans.status} in ('proposed', 'confirmed'), false)`,
+      ),
+      desc(schema.plans.updatedAt),
+    )
     .limit(limit);
   const views: PlanView[] = [];
   for (const { plan } of rows) {

@@ -4,6 +4,9 @@ import { schema, type Db } from "@/lib/db";
 
 const conversations = schema.buddyConversations;
 
+// The database, or a transaction on it.
+type Exec = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
+
 export async function getChatHistory(db: Db, userId: string): Promise<BetaMessageParam[]> {
   return (await getChatState(db, userId)).messages;
 }
@@ -45,8 +48,8 @@ export async function appendChatTurns(
 // "Start over": erases the whole conversation and moves to a new generation, so rounds still
 // running from before can't bring their turns back. The only change to history that isn't an
 // append, and safe for the same reason: nothing earlier is left for Claude to check against.
-export async function clearChatHistory(db: Db, userId: string) {
-  await db
+export async function clearChatHistory(exec: Exec, userId: string) {
+  await exec
     .insert(conversations)
     .values({ userId, messages: [], generation: 1 })
     .onConflictDoUpdate({

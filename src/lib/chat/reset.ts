@@ -6,9 +6,14 @@ import { clearChatHistory } from "./store";
 // still running from before can't store its turns) and every plan notice shown so far is
 // hidden. Profile, card, friends, connections and the plans themselves stay.
 // Used by Start over and by every new sign-in.
+// One transaction, so a chat reply running in another browser sees either the old chat (and
+// its old generation, so its reply isn't stored) or the fresh one with every notice already
+// hidden, never the new generation with old notices; and a failure leaves nothing half-reset.
 export async function resetChat(db: Db, userId: string) {
-  await clearChatHistory(db, userId);
-  await hideAllNotices(db, userId);
+  await db.transaction(async (tx) => {
+    await clearChatHistory(tx, userId);
+    await hideAllNotices(tx, userId);
+  });
 }
 
 // A sign-in starts a fresh chat unless this browser was already signed in as the same person:
