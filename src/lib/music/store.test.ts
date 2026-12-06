@@ -24,7 +24,7 @@ describe("deleteSpotifyConnectionIfCurrent", () => {
     const { db, userId } = await setup();
     // connectedAt comes back from the database rounded to milliseconds.
     const conn = (await getSpotifyConnection(db, userId))!;
-    expect(await deleteSpotifyConnectionIfCurrent(db, userId, conn.connectedAt)).toBe(true);
+    expect(await deleteSpotifyConnectionIfCurrent(db, userId, conn.connectedAt, "old")).toBe(true);
     expect(await getSpotifyConnection(db, userId)).toBeNull();
     expect(await getMusicTaste(db, userId)).toBeNull();
   });
@@ -35,8 +35,19 @@ describe("deleteSpotifyConnectionIfCurrent", () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     await saveSpotifyConnection(db, userId, { spotifyUserId: "s1", refreshToken: "new", scopes: null });
 
-    expect(await deleteSpotifyConnectionIfCurrent(db, userId, old.connectedAt)).toBe(false);
+    expect(await deleteSpotifyConnectionIfCurrent(db, userId, old.connectedAt, "old")).toBe(false);
     expect((await getSpotifyConnection(db, userId))?.refreshToken).toBe("new");
+    expect(await getMusicTaste(db, userId)).not.toBeNull();
+  });
+});
+
+describe("deleteSpotifyConnectionIfCurrent after a rotation", () => {
+  it("keeps the connection when a parallel refresh already saved a new token", async () => {
+    const { db, userId } = await setup();
+    const conn = (await getSpotifyConnection(db, userId))!;
+    await updateSpotifyRefreshToken(db, userId, conn.connectedAt, "rotated");
+    expect(await deleteSpotifyConnectionIfCurrent(db, userId, conn.connectedAt, "old")).toBe(false);
+    expect((await getSpotifyConnection(db, userId))?.refreshToken).toBe("rotated");
     expect(await getMusicTaste(db, userId)).not.toBeNull();
   });
 });

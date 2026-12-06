@@ -46,9 +46,9 @@ export async function loadMusicTaste(db: Db, userId: string, { force = false } =
     return { status: "ok", taste: { artists, fetchedAt: new Date() } };
   } catch (error) {
     if (error instanceof SpotifyReconnectNeeded) {
-      // Forget only the connection Spotify rejected. If the user reconnected meanwhile, keep
-      // the new one and read with it instead.
-      if (await deleteSpotifyConnectionIfCurrent(db, userId, connection.connectedAt)) return { status: "reconnect" };
+      // Forget only the connection and token Spotify rejected. If the user reconnected, or a
+      // parallel refresh saved a rotated token, keep that and read with it instead.
+      if (await deleteSpotifyConnectionIfCurrent(db, userId, connection.connectedAt, connection.refreshToken)) return { status: "reconnect" };
       return loadMusicTaste(db, userId, { force });
     }
     if (error instanceof SpotifyNotAllowlisted) return { status: "not_allowlisted" };

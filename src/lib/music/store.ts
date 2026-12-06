@@ -45,14 +45,19 @@ export async function deleteSpotifyData(db: Db, userId: string) {
   await db.delete(schema.musicTaste).where(eq(schema.musicTaste.userId, userId));
 }
 
-// Forget one specific connection (the one Spotify just rejected). If the user reconnected in
-// the meantime, the new connection has a different connectedAt and is left alone.
-// Returns whether anything was deleted.
-export async function deleteSpotifyConnectionIfCurrent(db: Db, userId: string, connectedAt: Date) {
+// Forget one specific connection, holding the exact token Spotify just rejected. If the user
+// reconnected (new connectedAt) or another refresh already saved a rotated token, the row has
+// moved on and is left alone. Returns whether anything was deleted.
+export async function deleteSpotifyConnectionIfCurrent(
+  db: Db,
+  userId: string,
+  connectedAt: Date,
+  rejectedRefreshToken: string,
+) {
   return db.transaction(async (tx) => {
     const deleted = await tx
       .delete(schema.spotifyConnections)
-      .where(isConnection(userId, connectedAt))
+      .where(and(isConnection(userId, connectedAt), eq(schema.spotifyConnections.refreshToken, rejectedRefreshToken)))
       .returning({ userId: schema.spotifyConnections.userId });
     if (!deleted.length) return false;
     // The artists go too, unless a new connection has appeared meanwhile and owns them now.
