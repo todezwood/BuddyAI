@@ -4,9 +4,9 @@ import type {
   BetaToolResultBlockParam,
   BetaToolUseBlock,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { claude, fallbackParams, MODEL } from "@/lib/claude";
+import { claude, claudeRequestOptions, fallbackParams, MODEL } from "@/lib/claude";
 import type { Db } from "@/lib/db";
-import { log } from "@/lib/log";
+import { log, logError } from "@/lib/log";
 import { buildTurnContext, type ChatMode, type ChatUser } from "./context";
 import { runTool, toolStatus, TOOLS } from "./tools";
 import type { ChatFrame } from "./types";
@@ -51,11 +51,15 @@ export type RoundResult =
   // A complete round, to be stored.
   | { kind: "ok"; turns: BetaMessageParam[] }
   // Nothing to store: the model declined, or the reply was cut off mid tool call.
-  | { kind: "discard"; reason: string };
+  | { kind: "discard"; reason: string }
+  // Tools ran, then a later step failed or was cut off. Their turns are stored anyway: a tool may
+  // already have acted (started a plan, invited friends), and a retry that didn't know would do it
+  // again.
+  | { kind: "partial"; reason: string; turns: BetaMessageParam[] };
 
 // One round of chat: the user's message, any tool calls, and Buddy's reply. Streams frames for
-// the client as it goes and returns the turns to append; the caller stores them only on "ok",
-// so a failed round never leaves a tool call without its result in the history.
+// the client as it goes and returns the turns to append; the caller stores them on "ok" and
+// "partial". Stored turns never leave a tool call without its result in the history.
 export async function runChatRound(opts: {
   db: Db;
   user: ChatUser;
@@ -65,32 +69,35 @@ export async function runChatRound(opts: {
   mode?: ChatMode;
 }): Promise<RoundResult> {
   const { db, user, history, text, emit, mode = "chat" } = opts;
-  const fallback = fallbackParams();
   const context = await buildTurnContext(db, user, history, new Date(), mode);
   const turns: BetaMessageParam[] = [
     { role: "user", content: text },
     { role: "system", content: context },
   ];
 
+  // Every turn after the user's message and context is a complete tool call and its result.
+  const toolsRan = () => turns.length > 2;
+  // Ends a round whose tools ran but whose reply didn't finish. The note is stored as Buddy's
+  // reply, so it's still there after a reload, and the next message sees it after the tool results.
+  const partial = (reason: string): RoundResult => {
+    const note =
+      reason === "refusal"
+        ? "Sorry, I can't help with the rest of that. Anything I already did above still stands."
+        : "I got cut off there, but anything I already did above still stands. Ask me what's next.";
+    emit({ type: "text", text: `\n\n${note}` });
+    turns.push({ role: "assistant", content: [{ type: "text", text: note }] });
+    return { kind: "partial", reason, turns };
+  };
+
   for (let step = 0; step < MAX_STEPS; step++) {
-    const stream = claude().beta.messages.stream({
-      ...fallback,
-      betas: [...fallback.betas, BINDING_BETA],
-      model: MODEL,
-      max_tokens: 16000,
-      thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
-      output_config: { effort: "low" },
-      cache_control: { type: "ephemeral" },
-      system: SYSTEM_PROMPT,
-      tools: TOOLS,
-      messages: [...history, ...turns],
-    });
-    for await (const event of stream) {
-      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-        emit({ type: "text", text: event.delta.text });
-      }
+    let message;
+    try {
+      message = await runStep(history, turns, emit);
+    } catch (error) {
+      if (!toolsRan()) throw error;
+      logError("chat", "step failed after tools ran, keeping them", error, { user: user.id, step });
+      return partial("error");
     }
-    const message = await stream.finalMessage();
     log("chat", "step", {
       user: user.id,
       step,
@@ -103,10 +110,14 @@ export async function runChatRound(opts: {
     });
 
     // A refusal can cut a tool call off mid-input; never run that turn's tools.
-    if (message.stop_reason === "refusal") return { kind: "discard", reason: "refusal" };
+    if (message.stop_reason === "refusal") {
+      return toolsRan() ? partial("refusal") : { kind: "discard", reason: "refusal" };
+    }
 
     // Cut off mid-reply or mid tool call: don't store a half answer.
-    if (message.stop_reason === "max_tokens") return { kind: "discard", reason: "max_tokens" };
+    if (message.stop_reason === "max_tokens") {
+      return toolsRan() ? partial("max_tokens") : { kind: "discard", reason: "max_tokens" };
+    }
     const toolUses = message.content.filter((b): b is BetaToolUseBlock => b.type === "tool_use");
 
     // Echo the content back unchanged, thinking and fallback blocks included.
@@ -130,4 +141,27 @@ export async function runChatRound(opts: {
   // Out of steps: every tool call has its result, so the round is still valid to store.
   emit({ type: "text", text: "That took more digging than I expected. Ask me again and I'll pick up from here." });
   return { kind: "ok", turns };
+}
+
+// One model call, streaming its text to the client as it arrives.
+async function runStep(history: BetaMessageParam[], turns: BetaMessageParam[], emit: (frame: ChatFrame) => void) {
+  const fallback = fallbackParams();
+  const stream = claude().beta.messages.stream({
+    ...fallback,
+    betas: [...fallback.betas, BINDING_BETA],
+    model: MODEL,
+    max_tokens: 16000,
+    thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
+    output_config: { effort: "low" },
+    cache_control: { type: "ephemeral" },
+    system: SYSTEM_PROMPT,
+    tools: TOOLS,
+    messages: [...history, ...turns],
+  }, claudeRequestOptions());
+  for await (const event of stream) {
+    if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+      emit({ type: "text", text: event.delta.text });
+    }
+  }
+  return stream.finalMessage();
 }

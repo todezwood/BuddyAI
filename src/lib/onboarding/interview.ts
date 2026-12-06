@@ -1,7 +1,7 @@
 import "server-only";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { claude, fallbackParams, MODEL } from "@/lib/claude";
+import { claude, claudeRequestOptions, fallbackParams, MODEL } from "@/lib/claude";
 import { FriendCardSchema, FullProfileSchema, type FriendCard, type FullProfile } from "@/lib/profile/schemas";
 
 // The API requires the conversation to start with a user turn. This one is stored but never shown.
@@ -37,7 +37,7 @@ export function streamInterviewTurn(name: string, history: BetaMessageParam[]) {
     cache_control: { type: "ephemeral" },
     system: interviewSystemPrompt(name),
     messages: history,
-  });
+  }, claudeRequestOptions());
 }
 
 export type ChatLine = { role: "user" | "assistant"; text: string };

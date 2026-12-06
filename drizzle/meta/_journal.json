@@ -57,6 +57,13 @@
       "when": 1796521876008,
       "tag": "0007_agent_network",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796528766547,
+      "tag": "0008_usage_counters",
+      "breakpoints": true
     }
   ]
 }

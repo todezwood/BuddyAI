@@ -6,7 +6,9 @@ import { appendChatTurns, getChatState } from "@/lib/chat/store";
 import { MAX_MESSAGE_CHARS, type ChatFrame } from "@/lib/chat/types";
 import { db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
+import { readJson } from "@/lib/http";
 import { getOnboardingStage } from "@/lib/profile/store";
+import { limitResponse, takeQuota } from "@/lib/usage";
 
 // voice: the message was spoken (a transcript) and the reply will be read aloud.
 const Body = z.object({ text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), voice: z.boolean().optional() });
@@ -24,8 +26,13 @@ export async function POST(request: Request) {
   if ((await getOnboardingStage(db, user.id)) !== "done") {
     return new Response("Finish onboarding first", { status: 409 });
   }
-  const body = Body.safeParse(await request.json().catch(() => null));
+  const body = Body.safeParse(await readJson(request));
   if (!body.success) return new Response("Invalid request", { status: 400 });
+  const limited = await takeQuota(db, user.id, "chat");
+  if (limited) {
+    log("chat", "usage limit", { user: user.id, limit: limited });
+    return limitResponse(limited);
+  }
 
   const { messages: history, generation } = await getChatState(db, user.id);
   const encoder = new TextEncoder();
@@ -55,10 +62,14 @@ export async function POST(request: Request) {
           ttft_ms: firstText === null ? undefined : firstText - started,
           total_ms: Date.now() - started,
         });
-        if (result.kind === "ok") {
+        if (result.kind === "ok" || result.kind === "partial") {
           const stored = await appendChatTurns(db, user.id, result.turns, generation);
           if (!stored) log("chat", "round not stored, conversation was erased", { user: user.id });
-        } else {
+        }
+        if (result.kind === "partial") {
+          // The engine already told the person, in a note stored with the round.
+          log("chat", "round cut short, kept its tool calls", { user: user.id, reason: result.reason });
+        } else if (result.kind === "discard") {
           log("chat", "round discarded", { user: user.id, reason: result.reason });
           emit({
             type: "error",

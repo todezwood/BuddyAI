@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { listMyPlans, startPlan } from "@/lib/agents";
 import { db } from "@/lib/db";
+import { readJson } from "@/lib/http";
 import { logError } from "@/lib/log";
 import { getOnboardingStage } from "@/lib/profile/store";
 
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new Response("Not signed in", { status: 401 });
   if ((await getOnboardingStage(db, user.id)) !== "done") return new Response("Finish onboarding first", { status: 409 });
-  const body = Body.safeParse(await request.json().catch(() => null));
+  const body = Body.safeParse(await readJson(request));
   if (!body.success || (!body.data.eventId && !body.data.activity)) {
     return new Response("Give an eventId or an activity", { status: 400 });
   }
