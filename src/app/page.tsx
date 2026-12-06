@@ -41,7 +41,26 @@ const PROMISES = [
   "Your full taste profile stays private to your Buddy.",
 ];
 
-export default function Home() {
+// The Google callback sends people back here with ?error= when sign-in didn't work.
+const SIGN_IN_ERRORS: Record<string, string> = {
+  email_unverified:
+    "Your Google account's email address isn't verified yet. Verify it with Google, then continue with Google again. Buddy didn't keep anything from this attempt.",
+  access_denied: "Buddy needs your OK in Google to sign you in. Continue with Google whenever you're ready.",
+  invalid_state: "That sign-in took too long or was opened in another tab. Please continue with Google again.",
+};
+const SIGN_IN_FALLBACK = "I couldn't sign you in with Google just now. Please try again in a minute.";
+
+async function SignInError({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
+  const { error } = await searchParams;
+  if (typeof error !== "string") return null;
+  return (
+    <p role="alert" className="rounded-card bg-sunken p-4 text-sm">
+      {Object.hasOwn(SIGN_IN_ERRORS, error) ? SIGN_IN_ERRORS[error] : SIGN_IN_FALLBACK}
+    </p>
+  );
+}
+
+export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-16 px-5 py-12 sm:py-16">
       <section className="flex flex-col gap-5">
@@ -66,6 +85,9 @@ export default function Home() {
           Your Buddy finds things you&apos;ll love, checks with your friends&apos; Buddies, and
           finds a time that works. You just say yes.
         </p>
+        <Suspense fallback={null}>
+          <SignInError searchParams={searchParams} />
+        </Suspense>
         <Suspense fallback={<GoogleButton />}>
           <Entry />
         </Suspense>

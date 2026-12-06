@@ -5,6 +5,7 @@ import { getUpcomingMusicEvents } from "@/lib/events/store";
 import { MUSIC_WINDOW_DAYS, refreshCityMusicEvents } from "@/lib/events/ingest";
 import { matchConcerts, type ConcertMatch } from "./match";
 import type { TasteArtist } from "./taste";
+import { logError } from "@/lib/log";
 import {
   deleteSpotifyConnectionIfCurrent,
   getMusicTaste,
@@ -64,7 +65,7 @@ export async function loadMusicTaste(
     }
     if (error instanceof SpotifyNotAllowlisted) return { status: "not_allowlisted" };
     // Spotify hiccup: keep showing yesterday's artists if we have them.
-    console.error("Refreshing Spotify taste failed", error);
+    logError("music", "refreshing Spotify taste failed", error, { user: userId });
     if (cached) return { status: "ok", taste: cached };
     throw error;
   }

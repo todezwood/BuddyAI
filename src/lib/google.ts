@@ -1,5 +1,6 @@
 import "server-only";
 import { OAuth2Client } from "google-auth-library";
+import { redactSecrets } from "@/lib/log";
 
 export const GOOGLE_SCOPES = [
   "openid",
@@ -46,7 +47,9 @@ export function buildAuthUrl(state: string) {
 
 export async function exchangeCode(code: string) {
   const client = createOAuthClient();
-  const { tokens } = await client.getToken(code);
+  const { tokens } = await client.getToken(code).catch((error: unknown) => {
+    throw googleRequestError("token exchange", error);
+  });
   if (!tokens.id_token) throw new Error("Google did not return an id_token");
   const ticket = await client.verifyIdToken({
     idToken: tokens.id_token,
@@ -54,6 +57,8 @@ export async function exchangeCode(code: string) {
   });
   const payload = ticket.getPayload();
   if (!payload?.email) throw new Error("Google account has no email");
+  // Users are matched by email, so an address Google hasn't verified must not sign anyone in.
+  if (payload.email_verified !== true) throw new GoogleEmailNotVerified("Google account email is not verified");
   return {
     email: payload.email.toLowerCase(),
     name: payload.name ?? payload.email,
@@ -66,7 +71,22 @@ export async function exchangeCode(code: string) {
 // The stored Google grant is gone or too narrow; the user has to sign in with Google again.
 export class GoogleReconnectNeeded extends Error {}
 
-async function accessTokenFor(refreshToken: string) {
+// Signing in again won't help until the person verifies their email with Google.
+export class GoogleEmailNotVerified extends Error {}
+
+// google-auth-library's errors keep the request they sent: for a token refresh or a code
+// exchange, that's a form body with the refresh token or the authorization code in it. Anything
+// that logs or rethrows the raw error can leak it, so callers only ever get this plain Error,
+// with the status, code and message and nothing else.
+function googleRequestError(what: string, error: unknown) {
+  const detail = error as { status?: unknown; code?: unknown; message?: unknown } | null;
+  const status = typeof detail?.status === "number" ? ` ${detail.status}` : "";
+  const code = typeof detail?.code === "string" || typeof detail?.code === "number" ? ` (${detail.code})` : "";
+  const message = typeof detail?.message === "string" ? `: ${redactSecrets(detail.message)}` : "";
+  return new Error(`Google ${what} failed${status}${code}${message}`);
+}
+
+export async function accessTokenFor(refreshToken: string) {
   const client = createOAuthClient();
   client.setCredentials({ refresh_token: refreshToken });
   let token: string | null | undefined;
@@ -75,7 +95,7 @@ async function accessTokenFor(refreshToken: string) {
   } catch (error) {
     // Revoked or expired refresh token.
     if (String(error).includes("invalid_grant")) throw new GoogleReconnectNeeded("invalid_grant");
-    throw error;
+    throw googleRequestError("token refresh", error);
   }
   if (!token) throw new Error("Could not refresh Google access token");
   return token;

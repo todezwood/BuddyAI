@@ -1,7 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { schema, type Db } from "@/lib/db";
-import { createOAuthClient } from "@/lib/google";
+import { accessTokenFor } from "@/lib/google";
 import { log, logError } from "@/lib/log";
 import type { BusyBlock, CalendarData, CalendarEvent, CalendarProvider } from "./calendar";
 
@@ -15,10 +15,9 @@ export async function googleAccessToken(db: Db, userId: string): Promise<string 
     .from(schema.users)
     .where(eq(schema.users.id, userId));
   if (!user?.refreshToken) return null;
-  const client = createOAuthClient();
-  client.setCredentials({ refresh_token: user.refreshToken });
-  const { token } = await client.getAccessToken();
-  return token ?? null;
+  // Throws only plain errors (GoogleReconnectNeeded when the grant is revoked), never the
+  // client's own error, which holds the refresh token.
+  return accessTokenFor(user.refreshToken);
 }
 
 // Reads one person's own primary calendar for their own agent: free/busy plus the event

@@ -14,11 +14,13 @@ import { AppShell, Loading } from "../_components/app-shell";
 import { AppRow, Notice } from "../_components/ui";
 import { disconnectLuma, disconnectSpotify, refreshSpotify } from "./actions";
 import { BuddyAvatar } from "../_components/buddy-avatar";
+import { logError } from "@/lib/log";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
-// Status the Spotify and Luma OAuth callbacks send back as ?spotify= / ?luma=.
-const NOTICES: Record<"spotify" | "luma", Record<string, string>> = {
+// Status the OAuth callbacks send back as ?spotify= / ?luma= / ?google=. Google only comes back
+// here when a signed-in person reconnected Calendar and it didn't work.
+const NOTICES: Record<"spotify" | "luma" | "google", Record<string, string>> = {
   spotify: {
     connected: "Spotify is connected. Your Buddy will suggest shows by your artists on your Calendar.",
     denied: "Spotify wasn't connected. You can try again any time.",
@@ -32,6 +34,13 @@ const NOTICES: Record<"spotify" | "luma", Record<string, string>> = {
     denied: "Luma wasn't connected. You can try again any time.",
     invalid_state: "That Luma sign-in expired. Please try again.",
     error: "Something went wrong connecting Luma. Please try again.",
+  },
+  google: {
+    email_unverified:
+      "Google wasn't reconnected because your Google account's email address isn't verified. Verify it with Google, then reconnect. Nothing changed on Buddy's side, so Calendar keeps working as it did.",
+    access_denied: "Google wasn't reconnected. Buddy needs your OK in Google to read your calendar.",
+    invalid_state: "That Google sign-in expired. Please try again.",
+    google_failed: "Something went wrong talking to Google. Please try again in a minute.",
   },
 };
 
@@ -49,10 +58,13 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
   const user = await getCurrentUser();
   if (!user) redirect("/");
   const params = await searchParams;
-  const notices = (["spotify", "luma"] as const)
+  const notices = (["spotify", "luma", "google"] as const)
     .map((key) => {
       const value = params[key];
-      return typeof value === "string" && Object.hasOwn(NOTICES[key], value) ? NOTICES[key][value] : null;
+      if (typeof value !== "string") return null;
+      if (Object.hasOwn(NOTICES[key], value)) return NOTICES[key][value];
+      // Google can send other error codes; they all mean the reconnect didn't work.
+      return key === "google" ? NOTICES.google.google_failed : null;
     })
     .filter((n): n is string => n !== null);
 
@@ -199,7 +211,7 @@ async function SpotifyRow({ userId }: { userId: string }) {
     state = await loadMusicTaste(db, userId);
   } catch (error) {
     // Connected, but Spotify failed and there's no earlier snapshot to fall back on.
-    console.error("Loading Spotify artists failed", error);
+    logError("music", "loading Spotify artists failed", error, { user: userId });
     state = "error";
   }
 
