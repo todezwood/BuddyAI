@@ -4,6 +4,7 @@ import { appUrl, exchangeCode, GoogleEmailNotVerified } from "@/lib/google";
 import { db, schema } from "@/lib/db";
 import { log, logError } from "@/lib/log";
 import { getSession, setSession } from "@/lib/session";
+import { isNewSignIn, resetChat } from "@/lib/chat/reset";
 import { getOnboardingStage } from "@/lib/profile/store";
 
 // Signed-in people only come here to reconnect Calendar. The landing page would send them straight
@@ -42,6 +43,9 @@ export async function GET(request: Request) {
     logError("auth", "Google code exchange failed", error);
     return failed("google_failed");
   }
+  // Who this browser was signed in as before, if anyone: reconnecting Google while signed in
+  // keeps the chat; any other sign-in starts a fresh one.
+  const previous = (await getSession()).userId;
   const [user] = await db
     .insert(schema.users)
     .values({
@@ -63,8 +67,10 @@ export async function GET(request: Request) {
     })
     .returning({ id: schema.users.id });
 
+  const freshChat = isNewSignIn(previous, user.id);
+  if (freshChat) await resetChat(db, user.id);
   await setSession({ userId: user.id });
-  log("auth", "signed in", { user: user.id, refresh_token_received: Boolean(google.refreshToken) });
+  log("auth", "signed in", { user: user.id, refresh_token_received: Boolean(google.refreshToken), fresh_chat: freshChat });
   const stage = await getOnboardingStage(db, user.id);
   return NextResponse.redirect(`${appUrl()}${stage === "done" ? "/" : "/onboarding"}`);
 }

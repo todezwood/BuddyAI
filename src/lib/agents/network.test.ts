@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { schema, type Db } from "@/lib/db";
 import { calendarEventIdFor, respondToPlan, startPlan } from "./coordinator";
 import type { AgentDeps } from "./deps";
-import { getThread, hideNoticesForStartOver, listMyPlans, listNotices, noticesForContext } from "./store";
+import { getThread, hideAllNotices, howItStarted, listMyPlans, listNotices, noticesForContext } from "./store";
 import { localDayKey, zonedTime } from "./slots";
 import { busyAt, card, fakeDecider, makeDeps, network, profile, settle } from "./test-helpers";
 
@@ -446,7 +446,7 @@ describe("agent network: review fixes", () => {
     expect(samConfirmed[0].text).toContain("couldn't confirm it made it onto the calendar");
   });
 
-  it("after Start over, keeps only plans still waiting on an answer, and tells Buddy again", async () => {
+  it("after a chat reset, shows and tells Buddy nothing from before, but keeps the plans", async () => {
     const { db, alex, jordan } = await network();
     await addConcert(db);
     const { decider } = fakeDecider();
@@ -455,20 +455,54 @@ describe("agent network: review fixes", () => {
     await settle(db, deps);
     const planId = (await listMyPlans(db, alex))[0].id;
     await answer(db, deps, alex, planId, "accept");
+    expect(await listNotices(db, jordan)).not.toEqual([]);
 
-    // Both already told Buddy at a history of 12 messages.
-    expect(await noticesForContext(db, alex, 12)).not.toBeNull();
-    expect(await noticesForContext(db, jordan, 12)).not.toBeNull();
-    await db.update(schema.chatNotices).set({ anchor: 12 });
+    // Even Jordan's invite, still waiting on an answer, leaves the chat and Buddy's context.
+    await hideAllNotices(db, alex);
+    await hideAllNotices(db, jordan);
+    for (const who of [alex, jordan]) {
+      expect(await listNotices(db, who)).toEqual([]);
+      expect(await noticesForContext(db, who, 0)).toBeNull();
+    }
+    // The plan itself is untouched: Jordan can still answer, and Buddy can list it when asked.
+    const [open] = await listMyPlans(db, jordan);
+    expect(open).toMatchObject({ id: planId, canRespond: true, myStatus: "pending", origin: "chat" });
 
-    // Alex already answered: their notice goes. Jordan's is still waiting: it moves to the top.
-    await hideNoticesForStartOver(db, alex);
-    await hideNoticesForStartOver(db, jordan);
-    expect(await listNotices(db, alex)).toEqual([]);
-    expect(await noticesForContext(db, alex, 0)).toBeNull();
-    const [kept] = await listNotices(db, jordan);
-    expect(kept).toMatchObject({ kind: "suggestion", anchor: 0 });
-    expect(await noticesForContext(db, jordan, 0)).toContain(`awaiting their answer to proposal 1`);
+    // News that happens after the reset still shows up.
+    await answer(db, deps, jordan, planId, "accept");
+    await settle(db, deps);
+    const after = await listNotices(db, alex);
+    expect(after).toHaveLength(1);
+    expect(after[0].text).toContain("confirmed");
+    expect(await noticesForContext(db, alex, 0)).toContain("the user is the organizer: they asked you for it in chat");
+  });
+
+  it("lists plans still waiting on an answer first, so the limit never hides one", async () => {
+    const { db, alex, jordan } = await network();
+    const window = { windowStart: NOW, windowEnd: new Date(NOW.getTime() + 86400_000), expiresAt: new Date(NOW.getTime() + 86400_000) };
+    const [open, newer] = await db
+      .insert(schema.plans)
+      .values([
+        { organizerId: alex, origin: "chat", kind: "flexible", title: "Open invite", status: "proposed", updatedAt: NOW, ...window },
+        { organizerId: alex, origin: "chat", kind: "flexible", title: "Already answered", status: "confirmed", updatedAt: new Date(NOW.getTime() + 3600_000), ...window },
+      ])
+      .returning();
+    await db.insert(schema.planParticipants).values([
+      { planId: open.id, userId: jordan, role: "invitee", attending: true, humanStatus: "pending" },
+      { planId: newer.id, userId: jordan, role: "invitee", attending: true, humanStatus: "accepted" },
+    ]);
+    expect((await listMyPlans(db, jordan, 1)).map((p) => p.title)).toEqual(["Open invite"]);
+    expect((await listMyPlans(db, jordan)).map((p) => p.title)).toEqual(["Open invite", "Already answered"]);
+  });
+
+  it("tells Buddy who organized a plan and whether the daily scout found it", () => {
+    expect(howItStarted({ origin: "scout", role: "organizer", organizerName: "Jarmar" })).toContain(
+      "the user is the organizer, but didn't ask for it: your daily scout found this event",
+    );
+    expect(howItStarted({ origin: "scout", role: "invitee", organizerName: "Jarmar" })).toBe(
+      "their friend Jarmar is the organizer: Jarmar's Buddy found this event on its daily scout and invited the user",
+    );
+    expect(howItStarted({ origin: "chat", role: "invitee", organizerName: "Alex" })).toContain("their friend Alex is the organizer");
   });
 
   it("never pairs an older notice's text with a newer proposal's number", async () => {

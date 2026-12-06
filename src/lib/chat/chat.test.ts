@@ -8,6 +8,7 @@ import { approveCard, saveDraftCard, saveFullProfile } from "@/lib/profile/store
 import { buildTurnContext } from "./context";
 import { shownEventIds, visibleItems } from "./history";
 import { deleteSpotifyData } from "@/lib/music/store";
+import { isNewSignIn, resetChat } from "./reset";
 import { appendChatTurns, clearChatHistory, getChatHistory, getChatState } from "./store";
 import { runTool } from "./tools";
 
@@ -100,6 +101,37 @@ describe("chat store", () => {
     const after = await getChatState(db, user.id);
     expect(await appendChatTurns(db, user.id, [{ role: "user", content: "c" }], after.generation)).toBe(true);
     expect(await getChatHistory(db, user.id)).toEqual([{ role: "user", content: "c" }]);
+  });
+});
+
+describe("chat reset", () => {
+  it("erases the conversation, bumps its generation and hides every plan notice", async () => {
+    const { db, user, jordan } = await setup();
+    await appendChatTurns(db, user.id, [{ role: "user", content: "hi" }], 0);
+    const [plan] = await db
+      .insert(schema.plans)
+      .values({
+        organizerId: jordan,
+        origin: "scout",
+        kind: "flexible",
+        title: "Ramen",
+        windowStart: now,
+        windowEnd: new Date(now.getTime() + 86400_000),
+        expiresAt: new Date(now.getTime() + 86400_000),
+      })
+      .returning();
+    await db.insert(schema.chatNotices).values({ userId: user.id, planId: plan.id, kind: "suggestion", text: "Ramen?", proposal: 1, dedupeKey: "k1", anchor: 1 });
+
+    await resetChat(db, user.id);
+    expect(await getChatState(db, user.id)).toEqual({ messages: [], generation: 1 });
+    const notices = await db.select().from(schema.chatNotices);
+    expect(notices.map((n) => n.hidden)).toEqual([true]);
+  });
+
+  it("starts fresh on a new sign-in, but not when the same person reconnects Google", () => {
+    expect(isNewSignIn(undefined, "a")).toBe(true);
+    expect(isNewSignIn("b", "a")).toBe(true);
+    expect(isNewSignIn("a", "a")).toBe(false);
   });
 });
 
