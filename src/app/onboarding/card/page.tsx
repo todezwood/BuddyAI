@@ -9,13 +9,13 @@ export default function FriendCardPage() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-10">
       <header className="flex flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Your Friend Card</h1>
-        <p className="text-neutral-600 dark:text-neutral-400">
-          This is the only thing your friends&apos; agents can see about you. It helps them suggest
+        <h1 className="font-display-soft text-3xl font-semibold text-balance">Your Friend Card</h1>
+        <p className="text-ink-muted">
+          This is the only thing your friends&apos; Buddies can see about you. It helps them suggest
           plans you&apos;d actually like. Edit anything, then approve it.
         </p>
       </header>
-      <Suspense fallback={<p className="text-neutral-500">Loading…</p>}>
+      <Suspense fallback={<p className="text-ink-muted">Loading…</p>}>
         <CardLoader />
       </Suspense>
     </main>

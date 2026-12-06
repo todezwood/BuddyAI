@@ -7,19 +7,21 @@ import { listConnections, type Person } from "@/lib/friends/store";
 import { accept, remove } from "./actions";
 import { AddFriendForm } from "./add-friend-form";
 import { AppShell } from "../_components/app-shell";
+import { BuddyAvatar } from "../_components/buddy-avatar";
+import { friendColor } from "../_components/friend-color";
 
 export default function FriendsPage() {
   return (
     <AppShell title="Friends">
-      <Link href="/profile" className="-mt-4 order-first text-sm text-neutral-500 underline">
+      <Link href="/profile" className="-mt-4 order-first text-sm text-ink-muted underline underline-offset-2">
         ← Profile
       </Link>
-      <p className="-mt-2 text-neutral-600 dark:text-neutral-400">
-        Your agent only talks to your friends&apos; agents, and they only ever see each
+      <p className="-mt-2 text-ink-muted">
+        Your Buddy only talks to your friends&apos; Buddies, and they only ever see each
         other&apos;s Friend Cards.
       </p>
       <AddFriendForm />
-      <Suspense fallback={<p className="text-neutral-500">Loading…</p>}>
+      <Suspense fallback={<p className="text-ink-muted">Loading…</p>}>
         <Connections />
       </Suspense>
     </AppShell>
@@ -35,18 +37,18 @@ async function Connections() {
     <>
       {incoming.length > 0 ? (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-medium">Requests for you</h2>
+          <h2 className="text-lg font-semibold">Requests for you</h2>
           {incoming.map((person) => (
             <Row key={person.id} person={person}>
               <form action={accept}>
                 <input type="hidden" name="userId" value={person.id} />
-                <button className="rounded-full bg-neutral-900 px-4 py-1.5 text-sm text-white dark:bg-white dark:text-neutral-900">
+                <button className="rounded-full bg-ink px-4 py-1.5 text-sm font-semibold text-white">
                   Accept
                 </button>
               </form>
               <form action={remove}>
                 <input type="hidden" name="userId" value={person.id} />
-                <button className="text-sm text-neutral-500 underline">Decline</button>
+                <button className="text-sm text-ink-muted underline underline-offset-2">Decline</button>
               </form>
             </Row>
           ))}
@@ -54,19 +56,25 @@ async function Connections() {
       ) : null}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Your friends</h2>
+        <h2 className="text-lg font-semibold">Your friends</h2>
         {friends.length === 0 ? (
-          <p className="text-neutral-500">No friends yet. Add someone by their Google email above.</p>
+          <div className="flex items-center gap-4 rounded-card bg-sunken p-4">
+            <BuddyAvatar size={48} className="animate-blob-breathe" />
+            <div>
+              <p className="font-display-soft text-lg font-semibold">No friends here yet.</p>
+              <p className="text-sm text-ink-muted">Add someone by their Google email above.</p>
+            </div>
+          </div>
         ) : (
           friends.map((friend) => (
             <div
               key={friend.id}
-              className="flex flex-col gap-3 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800"
+              className="flex flex-col gap-3 rounded-card bg-surface p-4 shadow-card"
             >
               <Row person={friend}>
                 <form action={remove}>
                   <input type="hidden" name="userId" value={friend.id} />
-                  <button className="text-sm text-neutral-500 underline">Remove</button>
+                  <button className="text-sm text-ink-muted underline underline-offset-2">Remove</button>
                 </form>
               </Row>
               {friend.card ? (
@@ -76,7 +84,7 @@ async function Connections() {
                     {friend.card.interests.map((interest) => (
                       <li
                         key={`${interest.category}-${interest.tag}`}
-                        className="rounded-full border border-neutral-300 px-3 py-1 text-sm dark:border-neutral-700"
+                        className={`rounded-full px-3 py-1 text-sm ${friendColor(friend.id).tint}`}
                       >
                         {interest.tag}
                       </li>
@@ -84,7 +92,7 @@ async function Connections() {
                   </ul>
                 </div>
               ) : (
-                <p className="text-sm text-neutral-500">Hasn&apos;t approved a Friend Card yet.</p>
+                <p className="text-sm text-ink-muted">Hasn&apos;t approved a Friend Card yet.</p>
               )}
             </div>
           ))
@@ -93,12 +101,12 @@ async function Connections() {
 
       {outgoing.length > 0 ? (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-medium">Waiting on</h2>
+          <h2 className="text-lg font-semibold">Waiting on</h2>
           {outgoing.map((person) => (
             <Row key={person.id} person={person}>
               <form action={remove}>
                 <input type="hidden" name="userId" value={person.id} />
-                <button className="text-sm text-neutral-500 underline">Cancel</button>
+                <button className="text-sm text-ink-muted underline underline-offset-2">Cancel</button>
               </form>
             </Row>
           ))}
@@ -113,13 +121,17 @@ function Row({ person, children }: { person: Person; children: React.ReactNode }
     <div className="flex items-center gap-3">
       {person.pictureUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={person.pictureUrl} alt="" className="h-9 w-9 rounded-full" />
+        <img
+          src={person.pictureUrl}
+          alt=""
+          className={`h-9 w-9 rounded-full ring-2 ring-offset-2 ring-offset-canvas ${friendColor(person.id).ring}`}
+        />
       ) : (
-        <div className="h-9 w-9 rounded-full bg-neutral-200 dark:bg-neutral-800" />
+        <div className={`h-9 w-9 rounded-full ${friendColor(person.id).fill}`} />
       )}
       <div className="flex-1">
         <p className="font-medium">{person.name}</p>
-        <p className="text-sm text-neutral-500">{person.email}</p>
+        <p className="text-sm text-ink-muted">{person.email}</p>
       </div>
       <div className="flex items-center gap-3">{children}</div>
     </div>

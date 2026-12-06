@@ -1,26 +1,193 @@
+/* Buddy theme. Copied from brand/tokens/buddy-theme.css: edit there first, then copy here. */
+/*
+ * Buddy theme — Tailwind CSS v4 drop-in.
+ *
+ * HOW TO USE: replace the whole contents of src/app/globals.css with this file
+ * (it already contains `@import "tailwindcss"`), then load the fonts in
+ * src/app/layout.tsx as shown in brand/README.md.
+ *
+ * Every color here is checked by brand/scripts/contrast.mjs. If you change a
+ * hex value, change it there too and re-run the script.
+ *
+ * Two layers:
+ *   1. Raw palette (@theme): cream, coral scale, warm neutrals, pastels.
+ *   2. Semantic tokens (@theme inline): canvas, ink, accent… Use THESE in new code.
+ *
+ * Tailwind's default palette is intentionally kept (no `--*: initial`): the app
+ * and other branches still use green-*, red-*, amber-*, emerald-*, violet-*.
+ */
+
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * LIGHT-ONLY, ON PURPOSE. Components across the app carry `dark:` classes that
+ * Tailwind v4 would apply whenever the OS is in dark mode, painting dark panels
+ * on top of the cream canvas. Binding `dark:` to a `.dark` class (that nothing
+ * sets) turns them off without editing any component. Don't delete this until
+ * Buddy ships a real dark theme.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------- 1. Raw palette ---------- */
+@theme {
+  /* Cream */
+  --color-cream-50: #fffcf7;
+  --color-cream-100: #fff8ee; /* the canvas */
+  --color-cream-200: #f7eee2;
+
+  /* Coral — Buddy's accent */
+  --color-coral-50: #fff4f0;
+  --color-coral-100: #ffe7df;
+  --color-coral-200: #ffcbbb;
+  --color-coral-300: #ff9c84;
+  --color-coral-400: #ff8466;
+  --color-coral-500: #ff6b4a; /* primary fill, mascot body — ink text only */
+  --color-coral-600: #ff5733; /* hover */
+  --color-coral-700: #b8432a; /* links, focus, accent text; white text OK */
+  --color-coral-800: #8f321f;
+  --color-coral-900: #5e2013;
+
+  /*
+   * Warm neutrals. These REPLACE Tailwind's grey `neutral-*` so every existing
+   * `bg-neutral-900`, `text-neutral-500`, `border-neutral-200`… re-skins warm
+   * with zero component edits. Steps keep their meaning:
+   *   100 soft surface · 200 hairline · 300 field border (3:1)
+   *   400 placeholder (4.5:1+) · 500 muted text (4.5:1+) · 700 hover · 900 ink
+   */
+  --color-neutral-50: #fffcf7;
+  --color-neutral-100: #f7eee2;
+  --color-neutral-200: #e8ded2;
+  --color-neutral-300: #998a7c;
+  --color-neutral-400: #756a61;
+  --color-neutral-500: #6e635a;
+  --color-neutral-600: #5c524a;
+  --color-neutral-700: #463d36;
+  --color-neutral-800: #352e29;
+  --color-neutral-900: #2a2420;
+  --color-neutral-950: #1c1815;
+
+  /* Mocha — decorative only (illustration, doodles). Never text. */
+  --color-mocha: #a47864;
+
+  /* Type */
+  --font-sans: var(--font-figtree, "Figtree"), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-fraunces, "Fraunces"), ui-serif, Georgia, serif;
+
+  /* Shape */
+  --radius-card: 1.5rem; /* 24px: event cards, Friend Card, sheets */
+  --radius-bubble: 1.25rem; /* 20px: chat bubbles */
+
+  /* Elevation — warm, soft, used sparingly (white on cream needs SOME edge) */
+  --shadow-card: 0 1px 0 rgb(42 36 32 / 0.04), 0 4px 16px -6px rgb(42 36 32 / 0.10);
+  --shadow-pop: 0 2px 0 rgb(42 36 32 / 0.06), 0 12px 32px -8px rgb(42 36 32 / 0.18);
+  --shadow-sticker: 2px 3px 0 rgb(42 36 32 / 0.9);
+
+  /* Motion */
+  --ease-squish: cubic-bezier(0.34, 1.56, 0.64, 1); /* playful overshoot */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Finite on purpose (WCAG 2.2.2): no auto-playing motion runs past 5s.
+     Re-apply the class when Buddy starts a new step to wiggle again. */
+  --animate-blob-wiggle: blob-wiggle 1.6s var(--ease-out-soft) 3; /* 4.8s */
+  --animate-blob-breathe: blob-breathe 3.2s ease-in-out 1;
+  --animate-pop-in: pop-in 320ms var(--ease-squish) both;
+
+  @keyframes blob-wiggle {
+    0%, 100% { transform: rotate(0deg) scale(1); }
+    25% { transform: rotate(-4deg) scale(1.03, 0.97); }
+    75% { transform: rotate(4deg) scale(0.97, 1.03); }
+  }
+  @keyframes blob-breathe {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.03); }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
 }
 
+/* ---------- 2. Semantic tokens (use these in new code) ---------- */
 @theme inline {
+  /* Surfaces */
+  --color-canvas: var(--color-cream-100); /* page background */
+  --color-surface: #ffffff; /* cards, inputs, sheets */
+  --color-sunken: var(--color-cream-200); /* Buddy bubble, soft panels */
+
+  /* Text */
+  --color-ink: var(--color-neutral-900);
+  --color-ink-muted: var(--color-neutral-500);
+  --color-ink-soft: var(--color-neutral-400); /* placeholders/loading; 4.5:1 on canvas, surface, sunken */
+
+  /* Lines */
+  --color-line: var(--color-neutral-200); /* decorative hairline */
+  --color-line-strong: var(--color-neutral-300); /* field + chip borders */
+
+  /* Accent */
+  --color-accent: var(--color-coral-500); /* primary CTA fill */
+  --color-accent-hover: var(--color-coral-600);
+  --color-on-accent: var(--color-neutral-900); /* text ON coral: always ink */
+  --color-accent-deep: var(--color-coral-700); /* links, focus ring, accent text */
+  --color-accent-tint: var(--color-coral-100); /* selected chip, highlight */
+
+  /* Friend-agent pastels: fills only, always ink text on top */
+  --color-friend-butter: #ffd166;
+  --color-friend-sky: #8ec5ff;
+  --color-friend-mint: #9be3bf;
+  --color-friend-lilac: #c9b6ff;
+  --color-friend-butter-tint: #fff3cc;
+  --color-friend-sky-tint: #e2f0ff;
+  --color-friend-mint-tint: #e1f6eb;
+  --color-friend-lilac-tint: #eee8ff;
+  /* Outlines for small pastel markers (calendar dots): 3:1 on surface and sunken. */
+  --color-friend-butter-deep: #b07e00;
+  --color-friend-sky-deep: #3586d6;
+  --color-friend-mint-deep: #368e66;
+  --color-friend-lilac-deep: #8467db;
+
+  /* Status (text on canvas or surface) */
+  --color-success: #2e7d4f;
+  --color-warning: #a35a00;
+  --color-danger: #c2362b;
+
+  /* Back-compat with the original globals.css (`bg-background` is in use) */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
+  --background: var(--color-canvas);
+  --foreground: var(--color-ink);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: var(--color-coral-200);
+  color: var(--color-ink);
+}
+
+/* One focus style everywhere: deep coral, 2px, offset off the element. */
+:focus-visible {
+  outline: 2px solid var(--color-accent-deep);
+  outline-offset: 2px;
+}
+
+/* Headline helper: soft + slightly wonky Fraunces. */
+@utility font-display-soft {
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 100, "WONK" 1;
+  letter-spacing: -0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

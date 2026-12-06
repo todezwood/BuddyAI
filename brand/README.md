@@ -26,7 +26,14 @@ Made for Gen Z and Millennials: easy on the eyes, easy to use, specific instead 
 | [`scripts/contrast.mjs`](scripts/contrast.mjs) | WCAG check of every allowed color pairing (`node brand/scripts/contrast.mjs`) |
 | [`scripts/build-assets.mjs`](scripts/build-assets.mjs) | Regenerates every SVG in `assets/` from one set of shapes |
 
-## Applying it to the app (follow-up PR)
+## In the app
+
+The brand is applied across `src/app`. The chat screen picks up the warm re-skin but still has to be moved to the semantic tokens.
+- **Theme:** `src/app/globals.css` is a copy of `tokens/buddy-theme.css`. Edit the token file first, then copy it over.
+- **Mascot:** `src/app/_components/buddy-avatar.tsx` renders the poses from `public/buddy/`. `scripts/build-assets.mjs` writes those files.
+- **Friend colors:** `src/app/_components/friend-color.ts` gives each friend a stable pastel.
+
+## Applying it to the app (original steps)
 
 The theme should apply without touching a single component. This is verified at Tailwind-compile level only, so confirm it in the running app as the first check of that PR:
 

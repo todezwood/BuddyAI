@@ -5,7 +5,7 @@ export function AppShell({ title, children }: { title: string; children: React.R
   return (
     <>
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 pb-28 pt-8">
-        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="font-display-soft text-3xl font-semibold text-balance">{title}</h1>
         {children}
       </main>
       <BottomNav />
@@ -14,8 +14,8 @@ export function AppShell({ title, children }: { title: string; children: React.R
 }
 
 export const primaryButton =
-  "w-fit rounded-full bg-neutral-900 px-5 py-2 text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200";
+  "w-fit rounded-full px-5 py-2 bg-accent font-semibold text-on-accent transition hover:bg-accent-hover active:scale-[0.97]";
 
 export function Loading({ text = "Loading…" }: { text?: string }) {
-  return <p className="text-neutral-500">{text}</p>;
+  return <p className="text-ink-muted">{text}</p>;
 }

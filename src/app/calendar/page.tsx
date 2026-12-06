@@ -37,7 +37,7 @@ const WARNINGS: Record<CalendarWarning, React.ReactNode> = {
   google_not_connected: (
     <>
       Google Calendar isn&apos;t connected, so your own events aren&apos;t here.{" "}
-      <a href="/api/auth/google" className="underline">
+      <a href="/api/auth/google" className="text-accent-deep underline underline-offset-2">
         Connect Google Calendar
       </a>
     </>
@@ -45,7 +45,7 @@ const WARNINGS: Record<CalendarWarning, React.ReactNode> = {
   google_reconnect: (
     <>
       Google Calendar access expired.{" "}
-      <a href="/api/auth/google" className="underline">
+      <a href="/api/auth/google" className="text-accent-deep underline underline-offset-2">
         Reconnect
       </a>{" "}
       to see your events.
@@ -73,14 +73,14 @@ async function CalendarView({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       {warnings.map((w) => (
-        <div key={w} className="rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900">
+        <div key={w} className="rounded-card bg-sunken p-4 text-sm">
           {WARNINGS[w]}
         </div>
       ))}
 
       <MonthGrid state={state} weeks={weeks} byDay={byDay} today={today} />
 
-      <div className="-mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-500">
+      <div className="-mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-ink-muted">
         <ul className="flex flex-wrap gap-3">
           {(["google", "plan", "suggested"] as const)
             .filter((k) => k !== "suggested" || state.suggestions)
@@ -91,7 +91,7 @@ async function CalendarView({ searchParams }: { searchParams: SearchParams }) {
               </li>
             ))}
         </ul>
-        <Link href={calendarHref({ ...state, suggestions: !state.suggestions })} className="underline">
+        <Link href={calendarHref({ ...state, suggestions: !state.suggestions })} className="text-accent-deep underline underline-offset-2">
           {state.suggestions ? "Hide suggestions" : "Show suggestions"}
         </Link>
       </div>
@@ -99,14 +99,14 @@ async function CalendarView({ searchParams }: { searchParams: SearchParams }) {
       <DayAgenda day={state.day} items={byDay.get(state.day) ?? []} />
 
       {state.suggestions && !spotifyConnected ? (
-        <div className="rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900">
-          <Link href="/profile" className="underline">
+        <div className="rounded-card bg-sunken p-4 text-sm">
+          <Link href="/profile" className="text-accent-deep underline underline-offset-2">
             Connect Spotify
           </Link>{" "}
           and Buddy suggests shows by the artists you listen to.
         </div>
       ) : null}
-      <p className="text-sm text-neutral-500">
+      <p className="text-sm text-ink-muted">
         Plans your Buddy agrees with friends show up here once both agents settle on a time.
       </p>
     </>

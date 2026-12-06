@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { ChatLine } from "@/lib/onboarding/interview";
 import { finishInterview } from "./actions";
+import { BuddyAvatar } from "@/app/_components/buddy-avatar";
 
 const MIN_ANSWERS = 3;
 
@@ -65,16 +66,24 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
     <section className="flex flex-col gap-4">
       <ol className="flex flex-col gap-3">
         {lines.map((line, i) => (
-          <li
-            key={i}
-            className={
-              line.role === "user"
-                ? "ml-10 self-end whitespace-pre-wrap rounded-2xl bg-neutral-900 px-4 py-2 text-white dark:bg-white dark:text-neutral-900"
-                : "mr-10 self-start whitespace-pre-wrap rounded-2xl bg-neutral-100 px-4 py-2 dark:bg-neutral-800"
-            }
-          >
-            {line.text || <span className="text-neutral-500">Buddy is typing…</span>}
-          </li>
+          line.role === "user" ? (
+            <li
+              key={i}
+              className="ml-10 self-end whitespace-pre-wrap rounded-bubble rounded-tr-md bg-ink px-4 py-2.5 text-white animate-pop-in"
+            >
+              {line.text}
+            </li>
+          ) : (
+            <li key={i} className="mr-10 flex items-end gap-2 self-start animate-pop-in">
+              <BuddyAvatar
+                pose={line.text ? "idle" : "thinking"}
+                className={line.text ? "" : "animate-blob-wiggle"}
+              />
+              <p className="whitespace-pre-wrap rounded-bubble rounded-tl-md bg-sunken px-4 py-2.5">
+                {line.text || <span className="text-ink-muted">Buddy is typing…</span>}
+              </p>
+            </li>
+          )
         ))}
       </ol>
       <div ref={bottom} />
@@ -96,11 +105,11 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
           placeholder="Type your answer…"
           aria-label="Your answer"
           disabled={finishing}
-          className="flex-1 rounded-full border border-neutral-300 bg-transparent px-4 py-3 outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-white"
+          className="flex-1 rounded-full border border-line-strong bg-surface px-4 py-3 outline-none focus:border-accent-deep"
         />
         <button
           disabled={locked || !draft.trim()}
-          className="rounded-full bg-neutral-900 px-5 py-3 text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+          className="rounded-full px-5 py-3 bg-accent font-semibold text-on-accent transition hover:bg-accent-hover active:scale-[0.97] disabled:opacity-40"
         >
           Send
         </button>
@@ -109,14 +118,14 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
       <form action={finish} className="flex flex-col items-start gap-2">
         <button
           disabled={locked || answers < MIN_ANSWERS}
-          className="rounded-full border border-neutral-900 px-5 py-2 text-sm disabled:opacity-40 dark:border-white"
+          className="rounded-full border border-ink px-5 py-2 text-sm font-semibold transition hover:bg-sunken disabled:opacity-40"
         >
           {finishing ? "Building your profile and Friend Card…" : "Finish"}
         </button>
         {answers < MIN_ANSWERS ? (
-          <p className="text-sm text-neutral-500">Answer a few questions to unlock Finish.</p>
+          <p className="text-sm text-ink-muted">Answer a few questions to unlock Finish.</p>
         ) : null}
-        {finishState.error ? <p className="text-sm text-red-600">{finishState.error}</p> : null}
+        {finishState.error ? <p className="text-sm text-danger">{finishState.error}</p> : null}
       </form>
     </section>
   );

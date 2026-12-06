@@ -6,7 +6,7 @@ import { approveFriendCard } from "../actions";
 
 const LEVELS = ["high", "medium", "low"] as const;
 const field =
-  "rounded-lg border border-neutral-300 bg-transparent px-3 py-2 outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-white";
+  "rounded-xl border border-line-strong bg-surface px-3 py-2 outline-none focus:border-accent-deep";
 
 export function CardEditor({ initial, approved }: { initial: FriendCard; approved: boolean }) {
   const [card, setCard] = useState(initial);
@@ -76,7 +76,7 @@ export function CardEditor({ initial, approved }: { initial: FriendCard; approve
             <button
               type="button"
               onClick={() => setCard({ ...card, interests: card.interests.filter((_, j) => j !== i) })}
-              className="px-2 text-sm text-neutral-500 underline"
+              className="px-2 text-sm text-ink-muted underline underline-offset-2"
             >
               Remove
             </button>
@@ -87,7 +87,7 @@ export function CardEditor({ initial, approved }: { initial: FriendCard; approve
           onClick={() =>
             setCard({ ...card, interests: [...card.interests, { category: "other", tag: "", level: "medium" }] })
           }
-          className="w-fit text-sm underline"
+          className="w-fit text-sm text-accent-deep underline underline-offset-2"
         >
           Add an interest
         </button>
@@ -115,6 +115,7 @@ export function CardEditor({ initial, approved }: { initial: FriendCard; approve
           <label key={key} className="flex items-center gap-2">
             <input
               type="checkbox"
+              className="h-4 w-4 accent-accent-deep"
               checked={card.openTo[key]}
               onChange={(e) => setCard({ ...card, openTo: { ...card.openTo, [key]: e.target.checked } })}
             />
@@ -126,11 +127,11 @@ export function CardEditor({ initial, approved }: { initial: FriendCard; approve
       <div className="flex flex-col items-start gap-2">
         <button
           disabled={approving}
-          className="rounded-full bg-neutral-900 px-5 py-3 text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+          className="rounded-full px-5 py-3 bg-accent font-semibold text-on-accent transition hover:bg-accent-hover active:scale-[0.97] disabled:opacity-40"
         >
           {approving ? "Saving…" : approved ? "Save changes" : "Approve my Friend Card"}
         </button>
-        {state.error ? <p className="text-sm text-red-600">{state.error}</p> : null}
+        {state.error ? <p className="text-sm text-danger">{state.error}</p> : null}
       </div>
     </form>
   );

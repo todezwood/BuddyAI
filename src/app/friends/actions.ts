@@ -32,7 +32,7 @@ export async function addFriend(_prev: AddFriendState, formData: FormData): Prom
     case "self":
       return { ok: false, message: "That's you." };
     case "not_on_buddy":
-      return { ok: false, message: "Nobody with that email is on Buddy yet. Ask them to sign up first." };
+      return { ok: false, message: "No one with that email is on Buddy yet. Ask them to sign up, then try again." };
   }
 }
 

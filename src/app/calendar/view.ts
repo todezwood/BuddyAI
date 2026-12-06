@@ -15,20 +15,20 @@ export function calendarHref({ month, day, suggestions }: Partial<CalendarState>
 export const KIND_STYLES: Record<CalendarItem["kind"], { dot: string; chip: string; card: string; label: string }> = {
   google: {
     label: "Google Calendar",
-    dot: "bg-neutral-500 dark:bg-neutral-400",
-    chip: "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100",
-    card: "border border-neutral-200 dark:border-neutral-800",
+    dot: "bg-ink-muted",
+    chip: "bg-sunken text-ink",
+    card: "border border-line bg-surface",
   },
   plan: {
     label: "Buddy plan",
-    dot: "bg-emerald-500",
-    chip: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
-    card: "border border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/40",
+    dot: "border border-friend-mint-deep bg-friend-mint",
+    chip: "bg-friend-mint text-ink",
+    card: "border border-friend-mint bg-friend-mint-tint",
   },
   suggested: {
     label: "Suggested",
-    dot: "border border-violet-500 bg-transparent",
-    chip: "border border-dashed border-violet-400 text-violet-800 dark:text-violet-200",
-    card: "border border-dashed border-violet-400 dark:border-violet-700",
+    dot: "border border-friend-lilac-deep bg-friend-lilac-tint",
+    chip: "border border-dashed border-friend-lilac bg-friend-lilac-tint text-ink",
+    card: "border border-dashed border-friend-lilac bg-friend-lilac-tint",
   },
 };

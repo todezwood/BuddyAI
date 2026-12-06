@@ -13,6 +13,7 @@ import { getOwnCard } from "@/lib/profile/store";
 import { AppShell, Loading } from "../_components/app-shell";
 import { AppRow, Notice } from "../_components/ui";
 import { disconnectLuma, disconnectSpotify, refreshSpotify } from "./actions";
+import { BuddyAvatar } from "../_components/buddy-avatar";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -67,19 +68,22 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
       <section className="flex items-center gap-4">
         {user.pictureUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={user.pictureUrl} alt="" className="h-16 w-16 rounded-full" />
+          <img src={user.pictureUrl} alt="" className="h-16 w-16 rounded-full ring-2 ring-accent ring-offset-2 ring-offset-canvas" />
         ) : (
-          <span className="h-16 w-16 rounded-full bg-neutral-200 dark:bg-neutral-800" />
+          <span className="h-16 w-16 rounded-full bg-accent" />
         )}
         <div className="min-w-0">
-          <p className="text-lg font-medium">{user.name}</p>
-          <p className="truncate text-sm text-neutral-500">{user.email}</p>
-          <p className="text-sm text-neutral-500">{user.city}</p>
+          <p className="text-lg font-semibold">{user.name}</p>
+          <p className="truncate text-sm text-ink-muted">{user.email}</p>
+          <p className="text-sm text-ink-muted">{user.city}</p>
         </div>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-2xl bg-neutral-100 p-5 dark:bg-neutral-900">
-        <p className="text-sm font-medium text-neutral-500">What your friends&apos; agents see</p>
+      <section className="flex flex-col gap-3 rounded-card bg-surface p-5 shadow-card">
+        <div className="flex items-center gap-2">
+          <BuddyAvatar size={24} />
+          <p className="text-sm font-medium text-ink-muted">What your friends&apos; Buddies see</p>
+        </div>
         {own?.approvedAt ? (
           <>
             <p>{own.card.summary}</p>
@@ -87,18 +91,18 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
               {own.card.interests.map((interest) => (
                 <li
                   key={`${interest.category}-${interest.tag}`}
-                  className="rounded-full border border-neutral-300 px-3 py-1 text-sm dark:border-neutral-700"
+                  className="rounded-full bg-accent-tint px-3 py-1 text-sm"
                 >
                   {interest.tag}
                 </li>
               ))}
             </ul>
-            <Link href="/onboarding/card" className="w-fit text-sm underline">
+            <Link href="/onboarding/card" className="w-fit text-sm text-accent-deep underline underline-offset-2">
               Edit my Friend Card
             </Link>
           </>
         ) : (
-          <Link href={own ? "/onboarding/card" : "/onboarding"} className="w-fit text-sm underline">
+          <Link href={own ? "/onboarding/card" : "/onboarding"} className="w-fit text-sm text-accent-deep underline underline-offset-2">
             {own ? "Review my Friend Card" : "Set up my Buddy"}
           </Link>
         )}
@@ -106,14 +110,14 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
 
       <Link
         href="/friends"
-        className="flex items-center justify-between rounded-2xl border border-neutral-200 px-5 py-4 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900"
+        className="flex items-center justify-between rounded-card border border-line bg-surface px-5 py-4 hover:bg-sunken"
       >
         <span className="font-medium">Friends</span>
-        <span className="text-neutral-500">›</span>
+        <span className="text-ink-muted">›</span>
       </Link>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Connected apps</h2>
+        <h2 className="text-lg font-semibold">Connected apps</h2>
         <ul className={listBox}>
           <GoogleCalendarRow user={user} />
           <GmailRow user={user} />
@@ -128,16 +132,16 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
             {luma ? (
               <div className="flex items-center gap-3 text-sm">
                 {lumaExpired && (
-                  <a href="/api/auth/luma" className="underline">
+                  <a href="/api/auth/luma" className="text-accent-deep underline underline-offset-2">
                     Reconnect
                   </a>
                 )}
                 <form action={disconnectLuma}>
-                  <button className="text-neutral-500 underline">Disconnect</button>
+                  <button className="text-ink-muted underline underline-offset-2">Disconnect</button>
                 </form>
               </div>
             ) : (
-              <a href="/api/auth/luma" className="text-sm underline">
+              <a href="/api/auth/luma" className="text-sm text-accent-deep underline underline-offset-2">
                 Connect
               </a>
             )}
@@ -150,14 +154,14 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
       </Suspense>
 
       <form action="/api/auth/logout" method="post">
-        <button className="text-sm text-neutral-500 underline">Sign out</button>
+        <button className="text-sm text-ink-muted underline underline-offset-2">Sign out</button>
       </form>
     </>
   );
 }
 
 const listBox =
-  "flex flex-col divide-y divide-neutral-200 rounded-2xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800";
+  "flex flex-col divide-y divide-line rounded-card border border-line bg-surface";
 
 function GoogleCalendarRow({ user }: { user: CurrentUser }) {
   return (
@@ -167,11 +171,11 @@ function GoogleCalendarRow({ user }: { user: CurrentUser }) {
       status={user.calendarConnected ? "connected" : "off"}
     >
       {user.calendarConnected ? (
-        <Link href="/calendar" className="text-sm underline">
+        <Link href="/calendar" className="text-sm text-accent-deep underline underline-offset-2">
           View
         </Link>
       ) : (
-        <a href="/api/auth/google" className="text-sm underline">
+        <a href="/api/auth/google" className="text-sm text-accent-deep underline underline-offset-2">
           Reconnect
         </a>
       )}
@@ -204,7 +208,7 @@ async function SpotifyRow({ userId }: { userId: string }) {
       <AppRow name="Spotify" detail="Couldn't reach Spotify just now." status="connected">
         <div className="flex items-center gap-3 text-sm">
           <form action={refreshSpotify}>
-            <button className="underline">Try again</button>
+            <button className="text-accent-deep underline underline-offset-2">Try again</button>
           </form>
           <SpotifyDisconnect />
         </div>
@@ -223,7 +227,7 @@ async function SpotifyRow({ userId }: { userId: string }) {
         }
         status={state.status === "reconnect" ? "reconnect" : "off"}
       >
-        <a href="/api/auth/spotify" className="text-sm underline">
+        <a href="/api/auth/spotify" className="text-sm text-accent-deep underline underline-offset-2">
           Connect
         </a>
       </AppRow>
@@ -248,7 +252,7 @@ async function SpotifyRow({ userId }: { userId: string }) {
     >
       <div className="flex items-center gap-3 text-sm">
         <form action={refreshSpotify}>
-          <button className="underline">Refresh</button>
+          <button className="text-accent-deep underline underline-offset-2">Refresh</button>
         </form>
         <SpotifyDisconnect />
       </div>
@@ -259,7 +263,7 @@ async function SpotifyRow({ userId }: { userId: string }) {
 function SpotifyDisconnect() {
   return (
     <form action={disconnectSpotify}>
-      <button className="text-sm text-neutral-500 underline">Disconnect</button>
+      <button className="text-sm text-ink-muted underline underline-offset-2">Disconnect</button>
     </form>
   );
 }
@@ -267,27 +271,27 @@ function SpotifyDisconnect() {
 function TopArtists({ artists }: { artists: TasteArtist[] }) {
   if (!artists.length) {
     return (
-      <p className="text-sm text-neutral-500">
+      <p className="text-sm text-ink-muted">
         Spotify didn&apos;t return any top or followed artists yet. Listen a bit more, then hit Refresh.
       </p>
     );
   }
   return (
     <details className="group">
-      <summary className="cursor-pointer text-sm text-neutral-500 select-none">
+      <summary className="cursor-pointer text-sm text-ink-muted select-none">
         Your artists <span className="group-open:hidden">(show)</span>
       </summary>
       <ul className="mt-3 flex flex-wrap gap-2">
         {artists.slice(0, 30).map((a) => (
           <li
             key={a.spotifyId}
-            className="flex items-center gap-2 rounded-full border border-neutral-300 py-1 pl-1 pr-3 text-sm dark:border-neutral-700"
+            className="flex items-center gap-2 rounded-full border border-line-strong py-1 pl-1 pr-3 text-sm"
           >
             {a.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={a.imageUrl} alt="" className="h-6 w-6 rounded-full object-cover" />
             ) : (
-              <span className="h-6 w-6 rounded-full bg-neutral-200 dark:bg-neutral-800" />
+              <span className="h-6 w-6 rounded-full bg-line" />
             )}
             {a.name}
           </li>
@@ -319,8 +323,8 @@ async function ShowSources({ city }: { city: string }) {
   return (
     <section className="flex flex-col gap-3">
       <div>
-        <h2 className="text-lg font-medium">Show sources</h2>
-        <p className="text-sm text-neutral-500">
+        <h2 className="text-lg font-semibold">Show sources</h2>
+        <p className="text-sm text-ink-muted">
           Where Buddy looks for shows by your Spotify artists. Nothing to connect.
         </p>
       </div>
