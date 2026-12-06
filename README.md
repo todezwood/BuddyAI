@@ -113,6 +113,21 @@ app then fails with `relation "..." does not exist`). Every update:
 If the app ever reports a missing table anyway (for example after a migration was pulled some
 other way), run `npm run db:migrate` once by hand, then Republish.
 
+### Database is missing a table
+
+`npm run db:migrate` (and every start, through `prestart`) checks that the database has every
+table and column in `src/lib/db/schema.ts`, and refuses to start when one is missing. It names
+what is missing and which database it checked:
+
+- **Production Database** (the published app's logs): production gets its schema from the
+  Development Database on Republish. In the Replit Shell, run `npm run db:migrate`. When it ends
+  with `migrations applied, schema matches`, the Development Database is complete; click
+  **Republish** and check the deployment logs show the same line.
+- **Development Database** (the Replit Shell): its migrations are recorded as applied, so running
+  them again does nothing. Find the file in `drizzle/` that adds each missing table or column, run
+  those statements on the Development Database (Replit's Database tool has a SQL runner), then run
+  `npm run db:migrate` again until it ends with `migrations applied, schema matches`. Then Republish.
+
 Logs: in Replit, **Tools → Publishing → Logs**. App log lines are tagged by area (`[auth]`,
 `[onboarding]`, `[luma]`) and carry the Buddy user ID, plus the Anthropic `request_id` when a
 Claude call fails. Tokens and OAuth codes are never logged.

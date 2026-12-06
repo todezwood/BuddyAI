@@ -6,7 +6,7 @@ import { BuddyAvatar } from "../_components/buddy-avatar";
 import { formatPrice, formatWhen, SOURCE_NAMES } from "../_components/format";
 import { startOver } from "./actions";
 import { PlanNotice } from "./plan-notice";
-import { streamChat } from "./stream";
+import { ChatLimitReached, streamChat } from "./stream";
 import { usePlanNotices, type PlacedNotice } from "./use-plan-notices";
 import { MicButton } from "./voice/mic-button";
 import { useVoice } from "./voice/use-voice";
@@ -62,8 +62,11 @@ export function BuddyChat({
     setItems((prev) => [...prev, { kind: "user", text }]);
     try {
       await streamChat({ text, voice: Boolean(voice) }, handle);
-    } catch {
-      handle({ type: "error", text: "I couldn't reach Buddy. Please try that again." });
+    } catch (error) {
+      handle({
+        type: "error",
+        text: error instanceof ChatLimitReached ? error.message : "I couldn't reach Buddy. Please try that again.",
+      });
     } finally {
       setStatus(null);
       setBusy(false);

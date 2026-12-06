@@ -6,6 +6,7 @@ import { loadMusicTaste } from "@/lib/music/service";
 import { saveSpotifyConnection } from "@/lib/music/store";
 import { getSession } from "@/lib/session";
 import { exchangeSpotifyCode, SpotifyNotAllowlisted } from "@/lib/spotify";
+import { logError } from "@/lib/log";
 
 // Spotify lives under Profile → Connected apps; ?spotify= picks the notice shown there.
 function backToProfile(status: string) {
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     if (error instanceof SpotifyNotAllowlisted) return backToProfile("not_allowlisted");
-    console.error("Connecting Spotify failed", error);
+    logError("music", "connecting Spotify failed", error);
     return backToProfile("error");
   }
 
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
     if (taste.status === "reconnect" || taste.status === "not_connected") return backToProfile("error");
     if (taste.status === "not_allowlisted") return backToProfile("not_allowlisted");
   } catch (error) {
-    console.error("First Spotify read failed", error);
+    logError("music", "first Spotify read failed", error);
   }
   return backToProfile("connected");
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, schema } from "@/lib/db";
-import { FriendCardSchema, type FriendCard, type FullProfile } from "./schemas";
+import { cardLimitProblem, FRIEND_CARD_LIMITS, FriendCardSchema, type FriendCard, type FullProfile } from "./schemas";
 import {
   appendTurns,
   approveCard,
@@ -58,6 +58,21 @@ describe("Friend Card privacy", () => {
     await approveCard(db, userId, { ...card, dietary: ["vegetarian"], basics: profile.basics });
     const own = await getOwnCard(db, userId);
     expect(Object.keys(own!.card).sort()).toEqual(["interests", "notInto", "openTo", "summary"]);
+  });
+
+  it("refuses an oversized card on approval but still reads older ones", async () => {
+    const { db, userId } = await setup();
+    const huge = { ...card, summary: "x".repeat(FRIEND_CARD_LIMITS.summary + 1) };
+    await saveDraftCard(db, userId, huge);
+    await expect(approveCard(db, userId, huge)).rejects.toThrow();
+    const many = { ...card, notInto: Array.from({ length: FRIEND_CARD_LIMITS.notInto + 1 }, (_, i) => `thing ${i}`) };
+    await expect(approveCard(db, userId, many)).rejects.toThrow();
+    expect(cardLimitProblem(huge)).toBe(`The summary can be up to ${FRIEND_CARD_LIMITS.summary} characters.`);
+    expect(cardLimitProblem(many)).toMatch(/up to 30 things/);
+    expect(cardLimitProblem({ ...card, notInto: ["y".repeat(FRIEND_CARD_LIMITS.notIntoItem + 1)] })).toMatch(/up to 120 characters/);
+    expect(cardLimitProblem(card)).toBeNull();
+    // Drafts and cards stored before the limits go through the original schema.
+    expect((await getOwnCard(db, userId))?.card.summary).toHaveLength(FRIEND_CARD_LIMITS.summary + 1);
   });
 });
 

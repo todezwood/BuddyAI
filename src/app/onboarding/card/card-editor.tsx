@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { CATEGORIES, type FriendCard } from "@/lib/profile/schemas";
+import { CATEGORIES, FRIEND_CARD_LIMITS, type FriendCard } from "@/lib/profile/schemas";
 import { approveFriendCard } from "../actions";
 
 const LEVELS = ["high", "medium", "low"] as const;
@@ -39,6 +39,7 @@ export function CardEditor({ initial, approved }: { initial: FriendCard; approve
           value={card.summary}
           onChange={(e) => setCard({ ...card, summary: e.target.value })}
           rows={2}
+          maxLength={FRIEND_CARD_LIMITS.summary}
           className={field}
         />
       </label>
@@ -51,6 +52,7 @@ export function CardEditor({ initial, approved }: { initial: FriendCard; approve
               value={interest.tag}
               onChange={(e) => updateInterest(i, { tag: e.target.value })}
               aria-label="Interest"
+              maxLength={FRIEND_CARD_LIMITS.tag}
               className={`${field} min-w-0 flex-1`}
             />
             <select

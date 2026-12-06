@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { schema, type Db } from "@/lib/db";
-import { FriendCardSchema, type FriendCard, type FullProfile } from "./schemas";
+import { ApprovedFriendCardSchema, FriendCardSchema, type FriendCard, type FullProfile } from "./schemas";
 
 export type OnboardingStage = "interview" | "card" | "done";
 
@@ -77,7 +77,7 @@ export async function getOwnCard(db: Db, userId: string) {
 
 // `input` is untrusted (it comes from the approval form), so it is re-validated here.
 export async function approveCard(db: Db, userId: string, input: unknown) {
-  const card = FriendCardSchema.parse(input);
+  const card = ApprovedFriendCardSchema.parse(input);
   const updated = await db
     .update(schema.friendCards)
     .set({ card, approvedAt: sql`now()` })

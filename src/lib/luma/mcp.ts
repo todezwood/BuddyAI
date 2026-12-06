@@ -51,15 +51,36 @@ async function accessTokenFor(db: Db, userId: string, { forceRefresh = false } =
   return refreshFor(db, userId, conn.refreshToken);
 }
 
+// The MCP SDK waits 60s per request by default, and a call can connect, retry with a refreshed
+// token and connect again. A search a person is waiting on shouldn't take minutes.
+const LUMA_TIMEOUT_MS = 20_000;
+
+// The SDK's timeout covers single requests only. Connecting also sends a notification after the
+// handshake with no timeout of its own, so connecting as a whole gets this deadline.
+function withDeadline<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  // After the deadline, `work` may still fail on its own; the race has already settled by then.
+  work.catch(() => undefined);
+  return Promise.race([work, expired]).finally(() => clearTimeout(timer));
+}
+
 async function withLuma<T>(accessToken: string, run: (client: Client) => Promise<T>) {
   const client = new Client({ name: "buddy", version: "0.1.0" });
   const transport = new StreamableHTTPClientTransport(new URL(LUMA_MCP_URL), {
     requestInit: { headers: { Authorization: `Bearer ${accessToken}` } },
   });
-  await client.connect(transport);
   try {
+    await withDeadline(
+      client.connect(transport, { timeout: LUMA_TIMEOUT_MS }),
+      LUMA_TIMEOUT_MS,
+      `Luma didn't connect within ${LUMA_TIMEOUT_MS / 1000}s`,
+    );
     return await run(client);
   } finally {
+    // Also on a failed or late connect, so nothing is left open.
     await client.close().catch(() => undefined);
   }
 }
@@ -145,7 +166,7 @@ export function parseSearchResult(result: Awaited<ReturnType<Client["callTool"]>
 export async function searchLumaEvents(db: Db, userId: string, args: LumaSearchArgs) {
   const clean = LumaSearchArgs.parse(args);
   const result = await callLuma(db, userId, (client) =>
-    client.callTool({ name: SEARCH_TOOL, arguments: clean }),
+    client.callTool({ name: SEARCH_TOOL, arguments: clean }, undefined, { timeout: LUMA_TIMEOUT_MS }),
   );
   const found = parseSearchResult(result);
   log("luma", "search", { user: userId, query: clean.query, location: clean.location, results: found.events.length });

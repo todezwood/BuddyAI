@@ -1,5 +1,6 @@
 import "server-only";
 import { OAuth2Client } from "google-auth-library";
+import { redactSecrets } from "@/lib/log";
 
 export const GOOGLE_SCOPES = [
   "openid",
@@ -14,6 +15,9 @@ export const GOOGLE_SCOPES = [
     : []),
 ];
 
+// Every Google call gives up after this, so a slow Google can't hold a page open.
+const GOOGLE_TIMEOUT_MS = 15_000;
+
 export function appUrl() {
   return (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 }
@@ -24,11 +28,24 @@ function requireEnv(name: string) {
   return value;
 }
 
+// Aborts everything one client sends once `ms` have passed. Not a timeout error on purpose: the
+// library retries a timed-out token request twice, each with a fresh timeout, but never retries
+// a request the caller aborted.
+function deadline(ms: number) {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new Error(`Google didn't answer within ${ms / 1000}s`)), ms).unref?.();
+  return controller.signal;
+}
+
+// Make a new client for each sign-in or token refresh: its deadline starts when it's made.
 export function createOAuthClient() {
   return new OAuth2Client({
     clientId: requireEnv("GOOGLE_CLIENT_ID"),
     clientSecret: requireEnv("GOOGLE_CLIENT_SECRET"),
     redirectUri: `${appUrl()}/api/auth/google/callback`,
+    // Token refreshes and code exchanges have no timeout by default. The per-request timeout
+    // stops one attempt; the deadline bounds all of them, retries included.
+    transporterOptions: { timeout: GOOGLE_TIMEOUT_MS, signal: deadline(GOOGLE_TIMEOUT_MS) },
   });
 }
 
@@ -46,7 +63,9 @@ export function buildAuthUrl(state: string) {
 
 export async function exchangeCode(code: string) {
   const client = createOAuthClient();
-  const { tokens } = await client.getToken(code);
+  const { tokens } = await client.getToken(code).catch((error: unknown) => {
+    throw googleRequestError("token exchange", error);
+  });
   if (!tokens.id_token) throw new Error("Google did not return an id_token");
   const ticket = await client.verifyIdToken({
     idToken: tokens.id_token,
@@ -54,6 +73,8 @@ export async function exchangeCode(code: string) {
   });
   const payload = ticket.getPayload();
   if (!payload?.email) throw new Error("Google account has no email");
+  // Users are matched by email, so an address Google hasn't verified must not sign anyone in.
+  if (payload.email_verified !== true) throw new GoogleEmailNotVerified("Google account email is not verified");
   return {
     email: payload.email.toLowerCase(),
     name: payload.name ?? payload.email,
@@ -66,7 +87,22 @@ export async function exchangeCode(code: string) {
 // The stored Google grant is gone or too narrow; the user has to sign in with Google again.
 export class GoogleReconnectNeeded extends Error {}
 
-async function accessTokenFor(refreshToken: string) {
+// Signing in again won't help until the person verifies their email with Google.
+export class GoogleEmailNotVerified extends Error {}
+
+// google-auth-library's errors keep the request they sent: for a token refresh or a code
+// exchange, that's a form body with the refresh token or the authorization code in it. Anything
+// that logs or rethrows the raw error can leak it, so callers only ever get this plain Error,
+// with the status, code and message and nothing else.
+function googleRequestError(what: string, error: unknown) {
+  const detail = error as { status?: unknown; code?: unknown; message?: unknown } | null;
+  const status = typeof detail?.status === "number" ? ` ${detail.status}` : "";
+  const code = typeof detail?.code === "string" || typeof detail?.code === "number" ? ` (${detail.code})` : "";
+  const message = typeof detail?.message === "string" ? `: ${redactSecrets(detail.message)}` : "";
+  return new Error(`Google ${what} failed${status}${code}${message}`);
+}
+
+export async function accessTokenFor(refreshToken: string) {
   const client = createOAuthClient();
   client.setCredentials({ refresh_token: refreshToken });
   let token: string | null | undefined;
@@ -75,7 +111,7 @@ async function accessTokenFor(refreshToken: string) {
   } catch (error) {
     // Revoked or expired refresh token.
     if (String(error).includes("invalid_grant")) throw new GoogleReconnectNeeded("invalid_grant");
-    throw error;
+    throw googleRequestError("token refresh", error);
   }
   if (!token) throw new Error("Could not refresh Google access token");
   return token;
@@ -122,7 +158,10 @@ export async function fetchCalendarEvents(
     "fields",
     "items(id,status,summary,description,location,htmlLink,start,end)",
   );
-  const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  const res = await fetchImpl(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
+  });
   if (!res.ok) {
     const body = await res.text();
     // Signing in again only helps when the grant is bad or too narrow. Other 403s (Calendar
@@ -153,6 +192,7 @@ export async function getFreeBusy(
       timeMax: timeMax.toISOString(),
       items: [{ id: "primary" }],
     }),
+    signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`freeBusy failed: ${res.status} ${await res.text()}`);
   const data = (await res.json()) as {
@@ -186,6 +226,7 @@ export async function createCalendarEvent(
         end: { dateTime: event.end.toISOString() },
         attendees: event.attendeeEmails.map((email) => ({ email })),
       }),
+      signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
     },
   );
   if (!res.ok) throw new Error(`events.insert failed: ${res.status} ${await res.text()}`);

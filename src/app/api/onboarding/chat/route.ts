@@ -3,9 +3,11 @@ import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { logError } from "@/lib/log";
+import { readJson } from "@/lib/http";
+import { log, logError } from "@/lib/log";
 import { KICKOFF, MAX_ANSWER_CHARS, streamInterviewTurn } from "@/lib/onboarding/interview";
 import { appendTurns, getConversation, getOnboardingStage } from "@/lib/profile/store";
+import { limitResponse, takeQuota } from "@/lib/usage";
 
 const Body = z.object({ text: z.string().max(MAX_ANSWER_CHARS).nullable() });
 
@@ -18,7 +20,7 @@ export async function POST(request: Request) {
     return new Response("Interview already finished", { status: 409 });
   }
 
-  const body = Body.safeParse(await request.json().catch(() => null));
+  const body = Body.safeParse(await readJson(request));
   if (!body.success) return new Response("Invalid request", { status: 400 });
 
   const history = await getConversation(db, user.id);
@@ -30,6 +32,13 @@ export async function POST(request: Request) {
     userTurn = { role: "user", content: text };
   } else {
     return new Response("Empty answer", { status: 400 });
+  }
+
+  // Only a turn that will reach Claude counts toward the limits.
+  const limited = await takeQuota(db, user.id, "onboarding");
+  if (limited) {
+    log("onboarding", "usage limit", { user: user.id, limit: limited });
+    return limitResponse(limited);
   }
 
   const stream = streamInterviewTurn(user.name, [...history, userTurn]);

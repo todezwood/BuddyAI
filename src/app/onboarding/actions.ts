@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
+import { cardLimitProblem } from "@/lib/profile/schemas";
 import { draftFriendCard, extractFullProfile, visibleLines } from "@/lib/onboarding/interview";
 import {
   approveCard,
@@ -51,6 +52,8 @@ export async function approveFriendCard(_prev: ActionState, formData: FormData):
     await approveCard(db, user.id, input);
     log("onboarding", "Friend Card approved", { user: user.id });
   } catch (error) {
+    const tooLong = cardLimitProblem(input);
+    if (tooLong) return { error: tooLong };
     logError("onboarding", "approving Friend Card failed", error, { user: user.id });
     return { error: "That card didn't look right. Check the fields and try again." };
   }
