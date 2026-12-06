@@ -22,12 +22,15 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
       ...(text ? [{ role: "user" as const, text }] : []),
       { role: "assistant" as const, text: "" },
     ]);
-    // The server didn't take the answer: take it back out (so it doesn't count toward Finish),
-    // put it back in the box, and show why.
+    // The server refused the answer before replying, so it wasn't stored: take it back out (so it
+    // doesn't count toward Finish), put it back in the box ahead of anything typed since, and say why.
     const refused = (message: string) => {
       setLines((prev) => [...prev.slice(0, text ? -2 : -1), { role: "assistant", text: message }]);
-      if (text) setDraft((current) => current || text);
+      if (text) setDraft((current) => (current.trim() ? `${text} ${current}` : text));
     };
+    // Once the reply has started, the server may store the answer when it finishes, so the answer
+    // stays where it is.
+    let replying = false;
     try {
       const res = await fetch("/api/onboarding/chat", {
         method: "POST",
@@ -40,6 +43,7 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
         return;
       }
       if (!res.ok || !res.body) throw new Error(await res.text());
+      replying = true;
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       for (;;) {
         const { value, done } = await reader.read();
@@ -50,7 +54,15 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
         });
       }
     } catch {
-      refused("I couldn't reach Buddy. Please try that again.");
+      if (!replying) {
+        refused("I couldn't reach Buddy. Please try that again.");
+      } else {
+        setLines((prev) => {
+          const last = prev[prev.length - 1];
+          const note = "I lost the connection there. Reload the page to see where we are.";
+          return [...prev.slice(0, -1), { ...last, text: last.text ? `${last.text}\n\n${note}` : note }];
+        });
+      }
     } finally {
       setBusy(false);
     }
