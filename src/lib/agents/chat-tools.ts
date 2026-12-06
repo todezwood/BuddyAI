@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
 import { checkMyEvenings, listMyPlans, respondToPlan, startPlan, type StartPlanResult } from "./index";
+import { howItStarted } from "./store";
 
 // Buddy's plan tools for the Chat tab. Starting a plan hands it to the agent network: the
 // user's agent checks privately with each friend's own Buddy and only comes back (as a
@@ -210,8 +211,11 @@ export async function runPlanTool(_db: Db, user: User, name: string, input: unkn
             title: p.title,
             status: p.status,
             when: p.when,
-            with: p.others,
+            // Never the user, even when a friend shares their first name.
+            friends_going: p.others,
             organizer: p.role === "organizer" ? "the user" : p.organizerName,
+            you_are_organizer: p.role === "organizer",
+            how_it_started: howItStarted(p),
             their_answer: p.myStatus,
             waiting_on_them: p.canRespond,
             proposal: p.proposal,

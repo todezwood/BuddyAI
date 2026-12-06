@@ -90,6 +90,9 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
 
   return (
     <div className="ml-9 flex max-w-[85%] animate-pop-in flex-col gap-3 rounded-card border border-line bg-surface p-4">
+      {plan.origin === "scout" && plan.role === "organizer" ? (
+        <p className="text-xs text-ink-muted">Your Buddy found this</p>
+      ) : null}
       <div className="flex gap-4">
         {plan.event?.coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
