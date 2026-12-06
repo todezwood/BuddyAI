@@ -12,9 +12,15 @@ async function main() {
   await runMigrations();
   const missing = await findMissingSchema();
   if (missing.length) {
+    // Migrating again can't help: the migrations that create these are already recorded as applied.
+    const fix = process.env.REPLIT_DEPLOYMENT
+      ? "This is the Production Database, which takes its schema from the Development Database when you Republish. " +
+        "In the Replit Shell, run `npm run db:migrate` until it ends with \"schema matches\", then Republish."
+      : "Run the statements that create them, from the drizzle/*.sql migration that adds each one, on this database " +
+        "(Replit: the Database tool's SQL runner), then run `npm run db:migrate` again until it ends with \"schema matches\".";
     throw new Error(
-      `The database is missing ${missing.join(", ")} although its migrations are recorded as applied. ` +
-        "Run `npm run db:migrate` in the Replit Shell, then Republish.",
+      `The database is missing ${missing.join(", ")} although its migrations are recorded as applied. ${fix} ` +
+        "See README, \"Database is missing a table\".",
     );
   }
   console.log("migrations applied, schema matches");

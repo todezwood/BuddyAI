@@ -5,7 +5,7 @@ import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
 import { is, sql } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
-import { Pool } from "pg";
+import { Client, Pool } from "pg";
 import { logError } from "@/lib/log";
 import * as schema from "./schema";
 
@@ -60,16 +60,24 @@ export const db: Db = new Proxy({} as Db, {
 const MIGRATION_LOCK = 72_014_431;
 
 export async function runMigrations() {
-  const target = getDb();
   if (process.env.DATABASE_URL) {
-    await target.execute(sql`select pg_advisory_lock(${MIGRATION_LOCK})`);
+    // The lock belongs to one database session, so the lock, the migration and the unlock all run
+    // on this one connection rather than on whichever pool connection is free. If the connection
+    // drops, Postgres releases the lock and this migration fails too, so no two run at once.
+    const client = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 10_000 });
+    await client.connect();
     try {
-      await migratePg(target as unknown as Parameters<typeof migratePg>[0], MIGRATIONS);
+      await client.query("select pg_advisory_lock($1)", [MIGRATION_LOCK]);
+      try {
+        await migratePg(drizzlePg(client), MIGRATIONS);
+      } finally {
+        await client.query("select pg_advisory_unlock($1)", [MIGRATION_LOCK]);
+      }
     } finally {
-      await target.execute(sql`select pg_advisory_unlock(${MIGRATION_LOCK})`);
+      await client.end();
     }
   } else {
-    await migratePglite(target, MIGRATIONS);
+    await migratePglite(getDb(), MIGRATIONS);
   }
 }
 
