@@ -136,7 +136,7 @@ export function describeStart(result: StartPlanResult, named = false): Outcome {
     case "nobody_fits":
       return {
         content: named
-          ? "Couldn't start this plan with those friends (for example, they may already have been asked about it). Don't guess at a reason or say anything about how they feel; offer something else or a different plan."
+          ? "Couldn't start this plan with those friends. Don't guess at a reason or say anything about them or how they feel; offer something else or a different plan."
           : "None of the user's friends' cards suggest they'd be into this. Say so kindly, and offer to ask specific friends anyway or try something else.",
       };
     case "event_not_found":
