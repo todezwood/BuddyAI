@@ -1,7 +1,8 @@
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { ChatItem, EventCard, PickerView } from "./types";
 
-const CARDS_TOOL = "show_event_cards";
+// show_listing_cards is the same tool under its SOURCES_V2 name (src/lib/sources/chat-tool.ts).
+const CARDS_TOOLS = new Set(["show_event_cards", "show_listing_cards"]);
 // The plan tool that shows a card of who would be asked (see src/lib/agents/drafts.ts).
 const PLAN_TOOL = "make_plan_with_friends";
 
@@ -18,7 +19,7 @@ function shownByCall(messages: BetaMessageParam[]) {
   for (const message of messages) {
     if (message.role !== "assistant" || typeof message.content === "string") continue;
     for (const block of message.content) {
-      if (block.type === "tool_use" && block.name === CARDS_TOOL) cardCalls.add(block.id);
+      if (block.type === "tool_use" && CARDS_TOOLS.has(block.name)) cardCalls.add(block.id);
     }
   }
   const shown = new Map<string, string[]>();
@@ -89,7 +90,7 @@ export function visibleItems(
     }
     for (const block of message.content) {
       if (block.type === "text") say(message.role === "user" ? "user" : "buddy", block.text);
-      if (message.role === "assistant" && block.type === "tool_use" && block.name === CARDS_TOOL) {
+      if (message.role === "assistant" && block.type === "tool_use" && CARDS_TOOLS.has(block.name)) {
         const picked = (shown.get(block.id) ?? []).flatMap((id) => cards.get(id) ?? []);
         if (picked.length) items.push({ kind: "cards", cards: picked });
       }

@@ -8,7 +8,7 @@ import { claude, claudeRequestOptions, fallbackParams, MODEL } from "@/lib/claud
 import type { Db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
 import { buildTurnContext, type ChatMode, type ChatUser } from "./context";
-import { runTool, toolStatus, TOOLS } from "./tools";
+import { chatTools, runTool, toolStatus } from "./tools";
 import { userTexts } from "./history";
 import type { ChatFrame } from "./types";
 
@@ -165,7 +165,7 @@ async function runStep(history: BetaMessageParam[], turns: BetaMessageParam[], e
     output_config: { effort: "medium" },
     cache_control: { type: "ephemeral" },
     system: SYSTEM_PROMPT,
-    tools: TOOLS,
+    tools: chatTools(),
     messages: [...history, ...turns],
   }, claudeRequestOptions());
   for await (const event of stream) {

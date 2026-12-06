@@ -11,6 +11,7 @@ import { LumaReconnectNeeded } from "@/lib/luma/oauth";
 import { findArtistEvents, loadMusicTaste } from "@/lib/music/service";
 import { formatWhen } from "@/app/_components/format";
 import { PLAN_TOOLS, planToolStatus, runPlanTool, type ToolContext } from "@/lib/agents/chat-tools";
+import { FIND_TOOL, FIND_TOOLS, findToolStatus, LISTING_CARDS_TOOL, ListingCardsInput, runFindTool, sourcesV2Enabled } from "@/lib/sources/chat-tool";
 import type { ChatUser } from "./context";
 import type { EventCard, PickerView } from "./types";
 
@@ -85,6 +86,16 @@ export const TOOLS: BetaTool[] = [
   ...PLAN_TOOLS,
 ];
 
+// The tools sent to Claude. With SOURCES_V2 on, the per-source discovery tools give way to one
+// find_listings (src/lib/sources); everything else is identical. runTool answers both sets, so a
+// round started before the flag flipped still completes.
+export function chatTools(): BetaTool[] {
+  if (!sourcesV2Enabled()) return TOOLS;
+  const replaced = new Set(["search_luma_events", "find_music_shows", "show_event_cards"]);
+  const kept = TOOLS.filter((t) => !replaced.has(t.name));
+  return [...FIND_TOOLS, ...kept];
+}
+
 export type ToolOutcome = { content: string; isError?: boolean; cards?: EventCard[]; picker?: PickerView };
 
 // For calls made outside a chat round (tests): no history, no card to place.
@@ -106,6 +117,8 @@ export function toolStatus(name: string, input: unknown): string {
       return "Checking who's playing near you…";
     case "get_friend_cards":
       return "Looking at your friends' cards…";
+    case FIND_TOOL:
+      return findToolStatus(input);
     default:
       return planToolStatus(name);
   }
@@ -122,6 +135,13 @@ export async function runTool(db: Db, user: ChatUser, name: string, input: unkno
         return await friendCards(db, user, input);
       case "show_event_cards":
         return await showCards(db, input);
+      case FIND_TOOL:
+        return await runFindTool(db, user, input);
+      case LISTING_CARDS_TOOL: {
+        const parsed = ListingCardsInput.safeParse(input);
+        if (!parsed.success) return invalid(parsed.error);
+        return await showCards(db, { event_ids: parsed.data.listing_ids });
+      }
       default:
         return (await runPlanTool(db, user, name, input, ctx)) ?? { content: `Unknown tool: ${name}`, isError: true };
     }

@@ -29,6 +29,7 @@ vi.mock("@/lib/claude", () => ({
 vi.mock("./context", () => ({ buildTurnContext: async () => "context" }));
 vi.mock("./tools", () => ({
   TOOLS: [],
+  chatTools: () => [],
   toolStatus: () => null,
   runTool: async (_db: Db, _user: unknown, name: string) => {
     toolRuns.push(name);
