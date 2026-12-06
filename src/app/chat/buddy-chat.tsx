@@ -1,15 +1,26 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { MAX_MESSAGE_CHARS, type ChatFrame, type ChatItem, type EventCard } from "@/lib/chat/types";
 import { formatPrice, formatWhen, SOURCE_NAMES } from "../_components/format";
 import { startOver } from "./actions";
 import { PlanNotice } from "./plan-notice";
+import { streamChat } from "./stream";
 import { usePlanNotices, type PlacedNotice } from "./use-plan-notices";
+import { MicButton } from "./voice/mic-button";
+import { useVoice } from "./voice/use-voice";
 
 const SUGGESTIONS = ["What's fun this weekend?", "Any shows I'd like coming up?", "Find me a good food event"];
 
-export function BuddyChat({ initialItems, initialNotices = [] }: { initialItems: ChatItem[]; initialNotices?: PlacedNotice[] }) {
+export function BuddyChat({
+  initialItems,
+  initialNotices = [],
+  voiceEnabled = false,
+}: {
+  initialItems: ChatItem[];
+  initialNotices?: PlacedNotice[];
+  voiceEnabled?: boolean;
+}) {
   const [items, setItems] = useState(initialItems);
   // Plans with friends that Buddy surfaced, placed between chat items (src/lib/agents).
   const { notices, updatePlan, clearNotices } = usePlanNotices(initialNotices, items.length);
@@ -38,34 +49,28 @@ export function BuddyChat({ initialItems, initialNotices = [] }: { initialItems:
     });
   }
 
-  async function send(text: string) {
+  // Typed and spoken messages both go through here; a spoken one also hands each frame to the
+  // voice player (onFrame), which reads the reply aloud.
+  const send = useCallback(async (text: string, voice?: { onFrame: (frame: ChatFrame) => void }) => {
+    const handle = (frame: ChatFrame) => {
+      apply(frame);
+      voice?.onFrame(frame);
+    };
     setBusy(true);
     setStatus("Thinking…");
     setItems((prev) => [...prev, { kind: "user", text }]);
     try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-      if (!res.ok || !res.body) throw new Error(await res.text());
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = "";
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += value;
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const line of lines) if (line.trim()) apply(JSON.parse(line) as ChatFrame);
-      }
+      await streamChat({ text, voice: Boolean(voice) }, handle);
     } catch {
-      apply({ type: "error", text: "I couldn't reach Buddy. Please try that again." });
+      handle({ type: "error", text: "I couldn't reach Buddy. Please try that again." });
     } finally {
       setStatus(null);
       setBusy(false);
     }
-  }
+  }, []);
+
+  const voice = useVoice({ sendTurn: useCallback((text, onFrame) => send(text, { onFrame }), [send]) });
+  const voiceIdle = voice.state === "idle";
 
   async function clear() {
     setBusy(true);
@@ -84,7 +89,7 @@ export function BuddyChat({ initialItems, initialNotices = [] }: { initialItems:
 
   function submit(text: string) {
     const clean = text.trim();
-    if (!clean || busy) return;
+    if (!clean || busy || !voiceIdle) return;
     setDraft("");
     void send(clean);
   }
@@ -132,14 +137,30 @@ export function BuddyChat({ initialItems, initialNotices = [] }: { initialItems:
             aria-label="Message Buddy"
             className="min-w-0 flex-1 rounded-full border border-neutral-300 bg-transparent px-5 py-3 outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-white"
           />
+          {voiceEnabled && voice.ready && voice.supported ? (
+            <MicButton
+              state={voice.state}
+              seconds={voice.seconds}
+              // A typed message's reply is on its way; a spoken one can still be interrupted.
+              disabled={busy && !voice.roundActive && voiceIdle}
+              onTap={voice.tap}
+            />
+          ) : null}
           <button
-            disabled={busy || !draft.trim()}
+            disabled={busy || !voiceIdle || !draft.trim()}
             className="rounded-full bg-neutral-900 px-5 py-3 text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
           >
             Send
           </button>
         </form>
-        {items.length > 0 && !busy ? (
+        {voiceEnabled && voice.ready && !voice.supported && voice.inAppBrowser ? (
+          <p className="text-center text-xs text-neutral-500">Open Buddy in Safari or Chrome to talk to it.</p>
+        ) : voice.hint ? (
+          <p className="text-center text-xs text-neutral-500" role="status">
+            {voice.hint}
+          </p>
+        ) : null}
+        {items.length > 0 && !busy && voiceIdle ? (
           <div className="flex justify-center gap-3 text-xs text-neutral-500">
             {confirming ? (
               <>

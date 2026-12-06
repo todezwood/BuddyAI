@@ -8,6 +8,18 @@ const PROFILE_OPEN = "<my_profile>";
 
 export type ChatUser = { id: string; name: string; city: string };
 
+// Where this message came from. Anything that changes per message belongs in the turn context,
+// never in the system prompt, which must stay identical so earlier thinking stays valid.
+export type ChatMode = "chat" | "voice";
+
+// Each note is scoped to one reply: context messages stay in the stored history, so an unscoped
+// "keep it short" from one voice message would keep later typed replies short too.
+const MODE_NOTES: Record<ChatMode, string | null> = {
+  chat: null,
+  voice:
+    "This message was spoken: it's a speech-to-text transcript and may contain recognition mistakes, so if it's garbled, briefly ask what they meant. Your reply will be read aloud: one to three short sentences, no lists, and never read out links, prices or addresses (any event cards you show appear on their screen). This applies to this reply only.",
+};
+
 function systemText(message: BetaMessageParam) {
   if (message.role !== "system" || !message.content) return "";
   return typeof message.content === "string"
@@ -22,7 +34,13 @@ function systemText(message: BetaMessageParam) {
 //
 // Reads only this user's own Full Profile. Other people are reachable only through the
 // get_friend_cards tool, which returns approved Friend Cards.
-export async function buildTurnContext(db: Db, user: ChatUser, history: BetaMessageParam[], now: Date) {
+export async function buildTurnContext(
+  db: Db,
+  user: ChatUser,
+  history: BetaMessageParam[],
+  now: Date,
+  mode: ChatMode = "chat",
+) {
   const when = new Intl.DateTimeFormat("en-US", {
     timeZone: TIME_ZONE,
     weekday: "long",
@@ -47,5 +65,7 @@ export async function buildTurnContext(db: Db, user: ChatUser, history: BetaMess
   // Plan suggestions and updates the agent network showed in the chat since the last turn.
   const updates = await noticesForContext(db, user.id, history.length);
   if (updates) lines.push(updates);
+  const note = MODE_NOTES[mode];
+  if (note) lines.push(note);
   return lines.join("\n\n");
 }

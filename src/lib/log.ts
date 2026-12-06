@@ -1,7 +1,7 @@
 // Tagged one-line logs, so Replit's deploy logs can be filtered by area, e.g. "[luma]".
 // Never pass tokens, OAuth codes or verifiers as fields.
 
-export type LogTag = "auth" | "onboarding" | "friends" | "luma" | "music" | "chat" | "calendar" | "agents";
+export type LogTag = "auth" | "onboarding" | "friends" | "luma" | "music" | "chat" | "calendar" | "agents" | "voice";
 type Fields = Record<string, unknown>;
 
 // Values can come from request parameters, so a newline must not start a fake log record.

@@ -7,7 +7,7 @@ import type {
 import { claude, fallbackParams, MODEL } from "@/lib/claude";
 import type { Db } from "@/lib/db";
 import { log } from "@/lib/log";
-import { buildTurnContext, type ChatUser } from "./context";
+import { buildTurnContext, type ChatMode, type ChatUser } from "./context";
 import { runTool, toolStatus, TOOLS } from "./tools";
 import type { ChatFrame } from "./types";
 
@@ -62,10 +62,11 @@ export async function runChatRound(opts: {
   history: BetaMessageParam[];
   text: string;
   emit: (frame: ChatFrame) => void;
+  mode?: ChatMode;
 }): Promise<RoundResult> {
-  const { db, user, history, text, emit } = opts;
+  const { db, user, history, text, emit, mode = "chat" } = opts;
   const fallback = fallbackParams();
-  const context = await buildTurnContext(db, user, history, new Date());
+  const context = await buildTurnContext(db, user, history, new Date(), mode);
   const turns: BetaMessageParam[] = [
     { role: "user", content: text },
     { role: "system", content: context },

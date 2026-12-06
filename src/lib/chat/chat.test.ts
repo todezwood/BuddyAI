@@ -125,6 +125,28 @@ describe("turn context", () => {
     await saveFullProfile(db, user.id, profile({}, "updated-note"));
     expect(await buildTurnContext(db, user, history, now)).toContain("updated-note");
   });
+
+  it("adds the spoken-reply note only to voice messages, scoped to that one reply", async () => {
+    const { db, user } = await setup();
+    await saveFullProfile(db, user.id, profile({}, "alex-secret-note"));
+
+    const typed = await buildTurnContext(db, user, [], now);
+    expect(typed).not.toContain("read aloud");
+
+    const spoken = await buildTurnContext(db, user, [], now, "voice");
+    expect(spoken).toContain("read aloud");
+    expect(spoken).toContain("This applies to this reply only.");
+    expect(spoken).toContain("alex-secret-note");
+
+    // A voice message's context in the history doesn't stop the profile from being deduplicated.
+    const history: BetaMessageParam[] = [
+      { role: "user", content: "hi" },
+      { role: "system", content: spoken },
+    ];
+    const next = await buildTurnContext(db, user, history, now);
+    expect(next).not.toContain("my_profile");
+    expect(next).not.toContain("read aloud");
+  });
 });
 
 describe("chat tools", () => {
