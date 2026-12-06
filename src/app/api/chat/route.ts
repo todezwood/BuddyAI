@@ -8,7 +8,8 @@ import { db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
 import { getOnboardingStage } from "@/lib/profile/store";
 
-const Body = z.object({ text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS) });
+// voice: the message was spoken (a transcript) and the reply will be read aloud.
+const Body = z.object({ text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), voice: z.boolean().optional() });
 
 // One round of chatting with Buddy. The client sends only its new message; history always comes
 // from the database. Streams newline-delimited JSON frames (see ChatFrame), then stores the
@@ -29,10 +30,13 @@ export async function POST(request: Request) {
   const { messages: history, generation } = await getChatState(db, user.id);
   const encoder = new TextEncoder();
   let closed = false;
+  const started = Date.now();
+  let firstText: number | null = null;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const emit = (frame: ChatFrame) => {
+        if (frame.type === "text" && firstText === null) firstText = Date.now();
         if (!closed) controller.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
       };
       try {
@@ -42,6 +46,14 @@ export async function POST(request: Request) {
           history,
           text: body.data.text,
           emit,
+          mode: body.data.voice ? "voice" : "chat",
+        });
+        log("chat", "round", {
+          user: user.id,
+          mode: body.data.voice ? "voice" : "chat",
+          result: result.kind,
+          ttft_ms: firstText === null ? undefined : firstText - started,
+          total_ms: Date.now() - started,
         });
         if (result.kind === "ok") {
           const stored = await appendChatTurns(db, user.id, result.turns, generation);

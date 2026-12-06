@@ -9,6 +9,7 @@ import { getEventCards } from "@/lib/events/store";
 import { findShowsForUser } from "@/lib/music/service";
 import { getSpotifyConnection } from "@/lib/music/store";
 import { getOnboardingStage } from "@/lib/profile/store";
+import { voiceConfigured } from "@/lib/voice/deepgram";
 import { AppShell, Loading } from "../_components/app-shell";
 import { BuddyAvatar } from "../_components/buddy-avatar";
 import { formatWhen, SOURCE_NAMES } from "../_components/format";
@@ -59,7 +60,8 @@ async function Conversation() {
           </a>
         </Bubble>
       )}
-      <BuddyChat initialItems={items} initialNotices={notices} />
+      {/* Voice is read here, after the cookie check, so it's decided per request rather than at build. */}
+      <BuddyChat initialItems={items} initialNotices={notices} voiceEnabled={voiceConfigured()} />
     </div>
   );
 }
