@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { listMyPlans, startPlan } from "@/lib/agents";
+import { MAX_INVITES } from "@/lib/agents/coordinator";
 import { db } from "@/lib/db";
 import { readJson } from "@/lib/http";
 import { logError } from "@/lib/log";
 import { getOnboardingStage } from "@/lib/profile/store";
 
 const Body = z.object({
-  friends: z.array(z.string().trim().min(1).max(100)).max(8).optional(),
+  friends: z.array(z.string().trim().min(1).max(100)).max(MAX_INVITES).optional(),
   eventId: z.string().trim().min(1).max(200).optional(),
   activity: z.string().trim().min(1).max(120).optional(),
   after: z.iso.datetime({ offset: true }).optional(),
@@ -15,6 +16,8 @@ const Body = z.object({
   startHour: z.number().int().min(6).max(23).optional(),
   // Invite the named friends even if they said no to this event before.
   askAgain: z.boolean().optional(),
+  // Go ahead even though the user's own calendar shows them busy or away then.
+  evenIfBusy: z.boolean().optional(),
 });
 
 // The signed-in user's plans, as they're allowed to see them.
@@ -45,6 +48,7 @@ export async function POST(request: Request) {
       windowEnd: body.data.before ? new Date(body.data.before) : null,
       startHour: body.data.startHour,
       askAgain: Boolean(body.data.askAgain && body.data.friends?.length),
+      ignoreOrganizerCalendar: Boolean(body.data.evenIfBusy),
     });
     return Response.json(result);
   } catch (error) {

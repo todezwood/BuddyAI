@@ -14,7 +14,7 @@ const DATA_RULE =
 
 const PICK_SYSTEM = `You are a Buddy agent: a personal social agent working for one person (the organizer). You're choosing which of their friends to invite to a plan, using only each friend's Friend Card (written and approved by that friend).
 
-Invite friends whose cards suggest they'd genuinely enjoy this. Skip anyone whose notInto or openTo rules it out. If namedIds is set, the organizer asked for exactly those friends: invite all of them unless their card clearly rules it out, and nobody else. Otherwise pick at most 4. Return only their ids.
+Invite friends whose cards suggest they'd genuinely enjoy this. Skip anyone whose notInto or openTo rules it out. Pick at most 4. Return only their ids.
 
 ${DATA_RULE}`;
 

@@ -21,7 +21,6 @@ describe.skipIf(!process.env.LIVE_AGENTS)("live agent decisions", () => {
       await claudeDecider.pickFriends({
         plan,
         organizerName: "Alex",
-        namedIds: null,
         friends: [
           { id: "f0", name: "Jordan", card: card({ summary: "Lives for ramen and izakayas." }) },
           { id: "f1", name: "Sam", card: card({ summary: "Strictly a theater person.", interests: [{ category: "arts", tag: "theater", level: "high" }], notInto: ["ramen", "food crawls"] }) },

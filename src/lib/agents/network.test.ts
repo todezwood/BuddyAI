@@ -125,7 +125,7 @@ describe("agent network: a flexible plan", () => {
     const { decider, calls } = fakeDecider();
     const { deps } = makeDeps({ decider, now: NOW });
 
-    // A typo is never guessed: Buddy gets the real names back to retry with.
+    // A name too short to tell a typo from someone else isn't guessed: Buddy gets the real names.
     expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Dinner", friendNames: ["Alx"] })).toEqual({
       kind: "unknown_friends",
       names: ["Alx"],
@@ -136,7 +136,23 @@ describe("agent network: a flexible plan", () => {
     expect(started).toMatchObject({ kind: "started", inviting: ["Alex"] });
     const invitees = await db.select().from(schema.planParticipants).where(eq(schema.planParticipants.role, "invitee"));
     expect(invitees.map((p) => p.userId)).toEqual([jordan]);
-    expect(calls.pick.at(-1)?.friends.map((f) => f.name)).toEqual(["Alex"]);
+    // A named friend is invited in code: no model picks or vetoes them.
+    expect(calls.pick).toHaveLength(0);
+  });
+
+  it("takes a close spelling or a short form to mean the one friend it fits, and says so", async () => {
+    const { db, alex, jordan } = await network();
+    await db.update(schema.users).set({ name: "Jarmar Ledesma" }).where(eq(schema.users.id, jordan));
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+    const start = (name: string, activity: string) => startPlan(db, deps, { organizerId: alex, origin: "chat", activity, friendNames: [name] });
+
+    expect(await start("Jamar", "Jazz")).toMatchObject({ kind: "started", inviting: ["Jarmar"], matched: [{ asked: "Jamar", name: "Jarmar Ledesma" }] });
+    expect(await start("Jarmar", "Drinks")).toMatchObject({ kind: "started", inviting: ["Jarmar"], matched: [] });
+    expect(await start("Bob", "Tacos")).toEqual({ kind: "unknown_friends", names: ["Bob"], known: expect.arrayContaining(["Jarmar Ledesma", "Sam Park"]) });
+    // Someone else with a similar name is never taken for a friend: a typo keeps the first letter.
+    expect(await start("Karmar", "Tacos")).toMatchObject({ kind: "unknown_friends", names: ["Karmar"] });
+    expect(await start("Pam", "Tacos")).toMatchObject({ kind: "unknown_friends", names: ["Pam"] });
   });
 
   it("matches names regardless of case, spacing and accents, and asks when a first name fits two friends", async () => {
@@ -180,12 +196,19 @@ describe("agent network: a flexible plan", () => {
     expect(await start(["Jordan"])).toMatchObject({ kind: "started", inviting: ["Jordan"], skipped: [] });
     await settle(db, deps);
 
-    // Jordan already said no: left out (and reported as skipped, without a reason).
-    expect(await start(["Jordan", "Sam"])).toMatchObject({ kind: "started", inviting: ["Sam"], skipped: ["Jordan"] });
-    expect(await start(["Jordan"])).toEqual({ kind: "nobody_fits" });
+    // Jordan already said no: left out, and reported only as already asked (the no stays private).
+    const second = await start(["Jordan", "Sam"]);
+    expect(second).toMatchObject({ kind: "started", inviting: ["Sam"], skipped: ["Jordan"] });
+    expect(await start(["Jordan"])).toEqual({ kind: "nobody_fits", reasons: ["asked_before"], names: ["Jordan"] });
 
-    // Sam is in a live plan for this event: never a duplicate, even when asked.
-    expect(await start(["Sam"], true)).toEqual({ kind: "already_planned" });
+    // Sam is in a live plan for this event: never a duplicate, even when asked. Buddy gets that
+    // plan, so it can say where it stands instead of making up a reason.
+    expect(await start(["Sam"], true)).toMatchObject({
+      kind: "already_planned",
+      plans: [{ planId: (second as { planId: string }).planId, title: "Calvin Harris", status: "working", organizer: "the user", waitingOnUser: false }],
+      working: false,
+      askedBefore: [],
+    });
 
     // The user insists on Jordan: invited again, with no model veto.
     const picks = calls.pick.length;
@@ -393,6 +416,285 @@ describe("agent network: answers and late yeses", () => {
     await settle(db, deps);
     expect(written).toHaveLength(0);
     expect((await listMyPlans(db, alex))[0].status).toBe("expired");
+  });
+});
+
+describe("agent network: truthful starts", () => {
+  it("reports an existing plan for the event instead of 'nobody fits', and gives Buddy what it needs to answer it", async () => {
+    const { db, alex } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+    const { describeStart } = await import("./chat-tools");
+
+    // Alex's daily scout starts a plan with both friends. While it's still working Alex can't
+    // see it, so a new start is told only that their Buddy is on it, with no names.
+    const scouted = await startPlan(db, deps, { organizerId: alex, origin: "scout", eventRef: "tm:calvin" });
+    expect(scouted).toMatchObject({ kind: "started" });
+    const planId = (scouted as { planId: string }).planId;
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" })).toEqual({
+      kind: "already_planned",
+      plans: [],
+      working: true,
+      askedBefore: [],
+      matched: [],
+    });
+
+    // Once a time works it's waiting on Alex. Asking for Jordan (by a misspelling, with no
+    // friends named, or by name) returns that plan with its proposal, not a made-up reason.
+    await settle(db, deps);
+    const expected = {
+      kind: "already_planned",
+      plans: [{ planId, status: "proposed", organizer: "the user", waitingOnUser: true, proposal: 1, friendsGoing: ["Jordan", "Sam"] }],
+      working: false,
+    };
+    const unnamed = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" });
+    expect(unnamed).toMatchObject(expected);
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordn"] })).toMatchObject({
+      ...expected,
+      matched: [{ asked: "Jordn", name: "Jordan Lee" }],
+    });
+    const told = describeStart(unnamed).content;
+    expect(told).toContain(`plan_id ${planId} and proposal 1`);
+    expect(told).not.toMatch(/cards/);
+
+    // Buddy can lock Alex in with exactly that.
+    expect(await respondToPlan(db, deps, alex, planId, "accept", 1)).toEqual({ kind: "accepted", confirmed: false });
+  });
+
+  it("reports the existing plan even when the user is at the 3-plan cap", async () => {
+    const { db, alex } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+    const first = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"] });
+    await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Dinner", friendNames: ["Sam"] });
+    await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Drinks", friendNames: ["Sam"] });
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"] })).toMatchObject({
+      kind: "already_planned",
+      plans: [{ planId: (first as { planId: string }).planId }],
+    });
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Hike", friendNames: ["Jordan"] })).toEqual({ kind: "too_many_active" });
+  });
+
+  it("never tells friends in a plan that's still going apart by how they answered", async () => {
+    const { db, alex } = await network();
+    await addConcert(db);
+    // Sam's agent passes; Jordan's says yes. The plan keeps going for Jordan.
+    const { decider } = fakeDecider({
+      screen: (input) =>
+        input.userName === "Sam"
+          ? { interested: false, declineReason: "not_interested", slots: [] }
+          : { interested: true, declineReason: null, slots: input.slots.map((s) => ({ slotId: s.slotId, pref: "ok" as const })) },
+    });
+    const { deps } = makeDeps({ decider, now: NOW });
+    const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan", "Sam"] });
+    const planId = (started as { planId: string }).planId;
+    // Bids are in, nothing awarded yet: both are simply in that plan, and nobody is "already asked".
+    const { bid } = await import("./participant");
+    for (const p of await db.select().from(schema.planParticipants).where(eq(schema.planParticipants.role, "invitee"))) await bid(db, deps, planId, p.userId, 1);
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan", "Sam"] })).toEqual({
+      kind: "already_planned",
+      plans: [expect.objectContaining({ planId, friendsGoing: [] })],
+      working: false,
+      askedBefore: [],
+      matched: [],
+    });
+  });
+
+  it("sees a friend's plan the user was shown, but never one they haven't been shown yet", async () => {
+    // Jordan organizes; Alex is invited.
+    for (const shown of [false, true]) {
+      const { db, alex, jordan } = await network();
+      await addConcert(db);
+      const { decider } = fakeDecider();
+      const { deps } = makeDeps({ decider, now: NOW });
+      const theirs = await startPlan(db, deps, { organizerId: jordan, origin: "chat", eventRef: "tm:calvin", friendNames: ["Alex"] });
+      expect(theirs).toMatchObject({ kind: "started" });
+      if (shown) await settle(db, deps);
+
+      const mine = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"] });
+      if (shown) {
+        expect(mine).toMatchObject({
+          kind: "already_planned",
+          plans: [{ planId: (theirs as { planId: string }).planId, organizer: "Jordan", waitingOnUser: true, proposal: 1 }],
+        });
+      } else {
+        // Nothing about Jordan's invite leaks before Alex's Buddy surfaces it.
+        expect(mine).toMatchObject({ kind: "started", inviting: ["Jordan"], alreadyPlanned: [] });
+      }
+    }
+  });
+
+  it("says which reason left everyone out: cards, or the organizer's agent passing", async () => {
+    const notEdm = card({ notInto: ["EDM"] });
+    const { db, alex } = await network({ cards: { jordan: notEdm, sam: notEdm } });
+    await addConcert(db);
+    const { decider, calls } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" })).toEqual({
+      kind: "nobody_fits",
+      reasons: ["cards_rule_out"],
+      names: [],
+    });
+    // Named, the user's call stands: no card check and no model veto.
+    decider.pickFriends = async () => ({ invite: [] });
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"] })).toMatchObject({
+      kind: "started",
+      inviting: ["Jordan"],
+    });
+    expect(calls.pick).toHaveLength(0);
+    // Unnamed, with the agent passing on everyone it could ask.
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Dinner" })).toEqual({
+      kind: "nobody_fits",
+      reasons: ["agent_passed"],
+      names: [],
+    });
+  });
+
+  it("can't tell a friend who said no from one who never answered", async () => {
+    const { db, alex, jordan, sam } = await network();
+    await addConcert(db);
+    // Jordan's agent passes; Sam's never answers (its bid fails for good).
+    const { decider } = fakeDecider({
+      screen: (input) =>
+        input.userName === "Jordan"
+          ? { interested: false, declineReason: "not_interested", slots: [] }
+          : { interested: true, declineReason: null, slots: input.slots.map((s) => ({ slotId: s.slotId, pref: "ok" as const })) },
+    });
+    const { deps } = makeDeps({ decider, now: NOW });
+    const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan", "Sam"] });
+    const planId = (started as { planId: string }).planId;
+    const { bid, bidFailed } = await import("./participant");
+    await bid(db, deps, planId, jordan, 1);
+    await bidFailed(db, planId, sam, 1);
+    await settle(db, deps);
+    expect((await listMyPlans(db, alex))[0].status).toBe("expired");
+
+    const again = (name: string) => startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: [name] });
+    expect(await again("Jordan")).toEqual({ kind: "nobody_fits", reasons: ["asked_before"], names: ["Jordan"] });
+    expect(await again("Sam")).toEqual({ kind: "nobody_fits", reasons: ["asked_before"], names: ["Sam"] });
+  });
+
+  it("treats a quiet scout ask the same whether the friend said no or never answered", async () => {
+    for (const outcome of ["no", "timeout"] as const) {
+      const { db, alex, jordan } = await network({ cards: { sam: card({ notInto: ["EDM"] }) } });
+      await addConcert(db);
+      const { decider } = fakeDecider({ screen: () => ({ interested: false, declineReason: "not_interested", slots: [] }) });
+      const { deps } = makeDeps({ decider, now: NOW });
+      const scouted = await startPlan(db, deps, { organizerId: alex, origin: "scout", eventRef: "tm:calvin" });
+      const planId = (scouted as { planId: string }).planId;
+      const { bid, bidFailed } = await import("./participant");
+      if (outcome === "no") await bid(db, deps, planId, jordan, 1);
+      else await bidFailed(db, planId, jordan, 1);
+      await settle(db, deps);
+      // Buddy picking: held back either way, with the same reasons.
+      expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" })).toEqual({
+        kind: "nobody_fits",
+        reasons: ["asked_before", "cards_rule_out"],
+        names: [],
+      });
+      // Named: Jordan never heard of the scout's plan, so this is a first ask.
+      expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"] })).toMatchObject({
+        kind: "started",
+        inviting: ["Jordan"],
+      });
+    }
+  });
+
+  it("keeps the earlier reasons when the agent passes on the rest", async () => {
+    const { db, alex } = await network({ cards: { sam: card({ notInto: ["EDM"] }) } });
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    decider.pickFriends = async () => ({ invite: [] });
+    const { deps } = makeDeps({ decider, now: NOW });
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" })).toEqual({
+      kind: "nobody_fits",
+      reasons: ["cards_rule_out", "agent_passed"],
+      names: [],
+    });
+  });
+
+  it("explains a named friend held by background work, without naming anyone in it", async () => {
+    const { db, alex, sam } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+    const { describeStart } = await import("./chat-tools");
+    // Alex's scout is quietly asking Jordan only.
+    await startPlan(db, deps, { organizerId: alex, origin: "scout", eventRef: "tm:calvin" });
+    await db.delete(schema.planParticipants).where(eq(schema.planParticipants.userId, sam));
+    const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan", "Sam"] });
+    expect(started).toMatchObject({ kind: "started", inviting: ["Sam"], alreadyPlanned: [], alsoWorking: true });
+    expect(describeStart(started).content).toMatch(/already working on this event with them in the background/);
+  });
+
+  it("never takes a different first character for a typo, whatever the script", async () => {
+    const { matchFriend } = await import("./coordinator");
+    expect(matchFriend([{ name: "𠀀田太郎" }], "𠀁田太郎").friends).toEqual([]);
+    expect(matchFriend([{ name: "Jarmar Ledesma" }], "Jamar").friends).toHaveLength(1);
+  });
+
+  it("refuses more names than Buddy can invite at once, instead of dropping some", async () => {
+    const { runPlanTool } = await import("./chat-tools");
+    const { db } = await network();
+    const user = { id: "00000000-0000-0000-0000-000000000000", name: "Alex", city: "SF" };
+    const out = await runPlanTool(db, user, "make_plan_with_friends", { activity: "Dinner", friends: ["a", "b", "c", "d", "e", "f", "g"] });
+    expect(out).toMatchObject({ isError: true });
+  });
+
+  it("words each reason for Buddy without blaming the wrong thing", async () => {
+    const { describeStart } = await import("./chat-tools");
+    const text = (reasons: ("asked_before" | "cards_rule_out" | "agent_passed")[], names: string[] = []) =>
+      describeStart({ kind: "nobody_fits", reasons, names }).content;
+    expect(text(["asked_before"], ["Jordan"])).toMatch(/Jordan was already asked about this event.*ask_again: true/);
+    expect(text(["asked_before"], ["Jordan"])).not.toMatch(/cards|said no|declined/);
+    expect(text(["asked_before"])).not.toMatch(/cards|ask_again/);
+    expect(text(["cards_rule_out"])).toMatch(/cards say they're not into/);
+    expect(text(["agent_passed"])).toMatch(/good fit/);
+    expect(describeStart({ kind: "organizer_unavailable", reason: "busy" }).content).toContain("even_if_busy: true");
+    expect(describeStart({ kind: "no_times", reason: "window" }).content).not.toContain("even_if_busy");
+  });
+});
+
+describe("agent network: going ahead when the organizer is busy", () => {
+  it("starts a fixed-time event over the organizer's own conflict once they say so", async () => {
+    const { db, alex } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW, calendars: { [alex]: { busy: [busyAt("2026-12-10", 21)] } } });
+    const start = (ignoreOrganizerCalendar?: boolean) =>
+      startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"], ignoreOrganizerCalendar });
+    expect(await start()).toEqual({ kind: "organizer_unavailable", reason: "busy" });
+    expect(await start(true)).toMatchObject({ kind: "started", inviting: ["Jordan"] });
+    await settle(db, deps);
+    expect((await listMyPlans(db, alex))[0]).toMatchObject({ status: "proposed", canRespond: true });
+  });
+
+  it("keeps the organizer's busy times in every round of a flexible plan", async () => {
+    const { db, alex, jordan } = await network();
+    const week = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"];
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({
+      decider,
+      now: NOW,
+      calendars: {
+        // Alex is busy every evening this week.
+        [alex]: { busy: week.map((d) => busyAt(d)) },
+        // Round 1 offers Mon, Wed, Thu, Sat, Sun: Jordan can't do any of them.
+        [jordan]: { busy: ["2026-12-07", "2026-12-09", "2026-12-10", "2026-12-12", "2026-12-13"].map((d) => busyAt(d)) },
+      },
+    });
+    const start = (ignoreOrganizerCalendar?: boolean) =>
+      startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Dinner", friendNames: ["Jordan"], ignoreOrganizerCalendar });
+    expect(await start()).toEqual({ kind: "no_times", reason: "busy" });
+    expect(await start(true)).toMatchObject({ kind: "started", times: 5 });
+    await settle(db, deps);
+    const [plan] = await db.select().from(schema.plans);
+    expect(plan.organizerCalendarIgnored).toBe(true);
+    expect(plan.round).toBe(2);
+    expect(plan.status).toBe("proposed");
+    expect(["2026-12-08", "2026-12-11"]).toContain(dayOf(plan.finalStart!));
   });
 });
 

@@ -212,6 +212,9 @@ export const plans = pgTable(
     // Local hour the organizer wants flexible slots to start at (19 = 7pm).
     startHour: integer("start_hour"),
     durationMinutes: integer("duration_minutes").notNull().default(120),
+    // The organizer said to go ahead even though their own calendar showed them busy or away:
+    // every round keeps those times instead of dropping them.
+    organizerCalendarIgnored: boolean("organizer_calendar_ignored").notNull().default(false),
     status: text("status", {
       enum: ["screening", "negotiating", "proposed", "confirmed", "cancelled", "expired"],
     })
