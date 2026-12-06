@@ -2,8 +2,8 @@
  * Buddy theme — Tailwind CSS v4 drop-in.
  *
  * HOW TO USE: replace the whole contents of src/app/globals.css with this file
- * (or `@import "../../brand/tokens/buddy-theme.css";` from it), then load the
- * fonts in src/app/layout.tsx as shown in brand/README.md.
+ * (it already contains `@import "tailwindcss"`), then load the fonts in
+ * src/app/layout.tsx as shown in brand/README.md.
  *
  * Every color here is checked by brand/scripts/contrast.mjs. If you change a
  * hex value, change it there too and re-run the script.

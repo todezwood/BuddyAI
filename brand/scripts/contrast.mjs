@@ -89,6 +89,7 @@ export const pairs = [
   ["lineStrong", "surface", "ui", true, "Input border inside a card"],
   ["coralDeep", "canvas", "ui", true, "Focus ring on page"],
   ["coralDeep", "surface", "ui", true, "Focus ring on card"],
+  ["inkMuted", "line", "text", false, "Muted text on a line-colored fill — DON'T (use sunken)"],
   ["line", "canvas", "ui", false, "Hairline — decorative only, never a field border"],
   ["surface", "canvas", "ui", false, "White card on cream — needs a border or shadow"],
   ["mocha", "canvas", "text", false, "Mocha text — DON'T"],

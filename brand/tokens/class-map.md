@@ -14,7 +14,7 @@
 | `border-neutral-300` (inputs, chips) | `border-line-strong` | |
 | `focus:border-neutral-900` | `focus:border-accent-deep` | The global `:focus-visible` ring also applies |
 | `bg-neutral-100` (Buddy bubble, soft panels) | `bg-sunken` | |
-| `bg-neutral-200`, `hover:bg-neutral-200` | `bg-line`, `hover:bg-sunken` | |
+| `bg-neutral-200`, `hover:bg-neutral-200` | `bg-line`, `hover:bg-sunken` | Today only avatar placeholders. Never put muted text on `bg-line` (4.4:1); use `bg-sunken` |
 | `bg-neutral-900 text-white hover:bg-neutral-700` **primary button** (`primaryButton` in `_components/app-shell.tsx`, `button` in `music/page.tsx`, landing sign-in) | `bg-accent text-on-accent hover:bg-accent-hover font-semibold` | **The one change that makes it feel like Buddy.** Keep ink for the user's chat bubble |
 | `bg-neutral-900 text-white` (user chat bubble) | `bg-ink text-white` | |
 | `rounded-2xl` (cards) | `rounded-card` | 16px → 24px |

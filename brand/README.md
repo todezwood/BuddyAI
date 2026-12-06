@@ -28,7 +28,7 @@ Made for Gen Z and Millennials: easy on the eyes, easy to use, specific instead 
 
 ## Applying it to the app (follow-up PR)
 
-The theme can be applied without touching a single component:
+The theme should apply without touching a single component. This is verified at Tailwind-compile level only, so confirm it in the running app as the first check of that PR:
 
 1. **Theme.** Replace the contents of `src/app/globals.css` with `brand/tokens/buddy-theme.css`. It keeps `@import "tailwindcss"`, aliases `bg-background`, and warms up every `neutral-*` class.
 2. **Fonts.** In `src/app/layout.tsx`, swap Geist for:
