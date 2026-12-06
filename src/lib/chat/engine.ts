@@ -4,7 +4,7 @@ import type {
   BetaToolResultBlockParam,
   BetaToolUseBlock,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { claude, fallbackParams, MODEL } from "@/lib/claude";
+import { claude, claudeRequestOptions, fallbackParams, MODEL } from "@/lib/claude";
 import type { Db } from "@/lib/db";
 import { log } from "@/lib/log";
 import { buildTurnContext, type ChatMode, type ChatUser } from "./context";
@@ -84,7 +84,7 @@ export async function runChatRound(opts: {
       system: SYSTEM_PROMPT,
       tools: TOOLS,
       messages: [...history, ...turns],
-    });
+    }, claudeRequestOptions());
     for await (const event of stream) {
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
         emit({ type: "text", text: event.delta.text });

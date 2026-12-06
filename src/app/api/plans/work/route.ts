@@ -4,6 +4,7 @@ import { expireStale } from "@/lib/agents/coordinator";
 import { drain } from "@/lib/agents/runner";
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
+import { getOnboardingStage } from "@/lib/profile/store";
 
 // Sent by an open chat alongside its notice poll, one at a time. It moves the agent network
 // forward a little, inside the request: on Replit Autoscale only requests get CPU, so open chats
@@ -12,6 +13,8 @@ import { logError } from "@/lib/log";
 export async function POST() {
   const user = await getCurrentUser();
   if (!user) return new Response("Not signed in", { status: 401 });
+  // Same people as the chat that sends it.
+  if ((await getOnboardingStage(db, user.id)) !== "done") return new Response("Finish onboarding first", { status: 409 });
   try {
     const deps = agentDeps();
     // Unanswered proposals close here too, so open chats don't depend on the cron tick for it.

@@ -6,7 +6,9 @@ import { appendChatTurns, getChatState } from "@/lib/chat/store";
 import { MAX_MESSAGE_CHARS, type ChatFrame } from "@/lib/chat/types";
 import { db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
+import { readJson } from "@/lib/http";
 import { getOnboardingStage } from "@/lib/profile/store";
+import { limitResponse, takeQuota } from "@/lib/usage";
 
 // voice: the message was spoken (a transcript) and the reply will be read aloud.
 const Body = z.object({ text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS), voice: z.boolean().optional() });
@@ -24,8 +26,13 @@ export async function POST(request: Request) {
   if ((await getOnboardingStage(db, user.id)) !== "done") {
     return new Response("Finish onboarding first", { status: 409 });
   }
-  const body = Body.safeParse(await request.json().catch(() => null));
+  const body = Body.safeParse(await readJson(request));
   if (!body.success) return new Response("Invalid request", { status: 400 });
+  const limited = await takeQuota(db, user.id, "chat");
+  if (limited) {
+    log("chat", "usage limit", { user: user.id, limit: limited });
+    return limitResponse(limited);
+  }
 
   const { messages: history, generation } = await getChatState(db, user.id);
   const encoder = new TextEncoder();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, schema } from "@/lib/db";
-import { FriendCardSchema, type FriendCard, type FullProfile } from "./schemas";
+import { FRIEND_CARD_LIMITS, FriendCardSchema, type FriendCard, type FullProfile } from "./schemas";
 import {
   appendTurns,
   approveCard,
@@ -58,6 +58,17 @@ describe("Friend Card privacy", () => {
     await approveCard(db, userId, { ...card, dietary: ["vegetarian"], basics: profile.basics });
     const own = await getOwnCard(db, userId);
     expect(Object.keys(own!.card).sort()).toEqual(["interests", "notInto", "openTo", "summary"]);
+  });
+
+  it("refuses an oversized card on approval but still reads older ones", async () => {
+    const { db, userId } = await setup();
+    const huge = { ...card, summary: "x".repeat(FRIEND_CARD_LIMITS.summary + 1) };
+    await saveDraftCard(db, userId, huge);
+    await expect(approveCard(db, userId, huge)).rejects.toThrow();
+    const many = { ...card, notInto: Array.from({ length: FRIEND_CARD_LIMITS.notInto + 1 }, (_, i) => `thing ${i}`) };
+    await expect(approveCard(db, userId, many)).rejects.toThrow();
+    // Drafts and cards stored before the limits go through the original schema.
+    expect((await getOwnCard(db, userId))?.card.summary).toHaveLength(FRIEND_CARD_LIMITS.summary + 1);
   });
 });
 

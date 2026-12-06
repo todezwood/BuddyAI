@@ -28,6 +28,12 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
       });
+      if (res.status === 429) {
+        // The usage limit's message is written for the user.
+        const message = await res.text();
+        setLines((prev) => [...prev.slice(0, -1), { role: "assistant", text: message }]);
+        return;
+      }
       if (!res.ok || !res.body) throw new Error(await res.text());
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       for (;;) {

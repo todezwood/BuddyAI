@@ -16,3 +16,10 @@ export function claude(): Anthropic {
   client ??= new Anthropic();
   return client;
 }
+
+// For each streamed model call a person is waiting on. The SDK's own timeout (10 minutes by
+// default) only covers waiting for the response to start; the signal also ends a stream that
+// stalls partway, so a hung request fails with an error instead of holding the page open.
+export function claudeRequestOptions() {
+  return { timeout: 60_000, signal: AbortSignal.timeout(180_000) };
+}

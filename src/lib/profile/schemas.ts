@@ -73,3 +73,22 @@ export const FriendCardSchema = z.object({
   }),
 });
 export type FriendCard = z.infer<typeof FriendCardSchema>;
+
+// Limits on what a person may approve onto their card. The card is sent to Claude with every
+// one of their friends' chats and plans, so its size is everyone's cost. Generous next to what
+// the drafter writes; only checked on approval, so cards stored before these limits still parse.
+export const FRIEND_CARD_LIMITS = { summary: 500, interests: 30, tag: 80, notInto: 30, notIntoItem: 120 } as const;
+
+export const ApprovedFriendCardSchema = FriendCardSchema.extend({
+  summary: z.string().max(FRIEND_CARD_LIMITS.summary),
+  interests: z
+    .array(
+      z.object({
+        category: Category,
+        tag: z.string().max(FRIEND_CARD_LIMITS.tag),
+        level: Level,
+      }),
+    )
+    .max(FRIEND_CARD_LIMITS.interests),
+  notInto: z.array(z.string().max(FRIEND_CARD_LIMITS.notIntoItem)).max(FRIEND_CARD_LIMITS.notInto),
+});
