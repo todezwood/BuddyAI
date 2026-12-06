@@ -6,6 +6,8 @@ import { finishInterview } from "./actions";
 import { BuddyAvatar } from "@/app/_components/buddy-avatar";
 
 const MIN_ANSWERS = 3;
+// The longest answer the server accepts (MAX_ANSWER_CHARS, which lives in server-only code).
+const MAX_CHARS = 2000;
 
 export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
   const [lines, setLines] = useState(initialLines);
@@ -26,7 +28,8 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
     // doesn't count toward Finish), put it back in the box ahead of anything typed since, and say why.
     const refused = (message: string) => {
       setLines((prev) => [...prev.slice(0, text ? -2 : -1), { role: "assistant", text: message }]);
-      if (text) setDraft((current) => (current.trim() ? `${text} ${current}` : text));
+      // Capped like the text box, so the restored answer can always be sent again.
+      if (text) setDraft((current) => (current.trim() ? `${text} ${current}` : text).slice(0, MAX_CHARS));
     };
     // Once the reply has started, the server may store the answer when it finishes, so the answer
     // stays where it is.
@@ -121,7 +124,7 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          maxLength={2000}
+          maxLength={MAX_CHARS}
           placeholder="Type your answer…"
           aria-label="Your answer"
           disabled={finishing}
