@@ -37,7 +37,7 @@ const NOTICES: Record<"spotify" | "luma" | "google", Record<string, string>> = {
   },
   google: {
     email_unverified:
-      "Google wasn't reconnected because your Google account's email address isn't verified. Verify it with Google, then reconnect. If you'd rather not, you can remove Buddy from your Google Account's third-party connections.",
+      "Google wasn't reconnected because your Google account's email address isn't verified. Verify it with Google, then reconnect. Nothing changed on Buddy's side, so Calendar keeps working as it did.",
     access_denied: "Google wasn't reconnected. Buddy needs your OK in Google to read your calendar.",
     invalid_state: "That Google sign-in expired. Please try again.",
     google_failed: "Something went wrong talking to Google. Please try again in a minute.",
