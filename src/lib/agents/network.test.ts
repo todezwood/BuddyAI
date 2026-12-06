@@ -133,6 +133,13 @@ describe("agent network: a flexible plan", () => {
     const second = (await listMyPlans(db, jordan))[0];
     expect(second.status).toBe("proposed");
     expect(dayOf(second.slot!.start)).toBe("2026-12-08");
+    // The re-award reaches both chats as a fresh suggestion naming the new day.
+    for (const id of [alex, jordan]) {
+      const suggestions = (await listNotices(db, id)).filter((n) => n.kind === "suggestion");
+      expect(suggestions).toHaveLength(2);
+      expect(suggestions[1].text).toContain("Dec 8");
+    }
+    expect((await listNotices(db, alex)).some((n) => n.text.startsWith("[reopened]"))).toBe(true);
 
     // Nobody answers; the proposal expires before the slot.
     clock.now = new Date("2026-12-09T00:00:00Z");
@@ -140,6 +147,24 @@ describe("agent network: a flexible plan", () => {
     expect(await expireStale(db, deps)).toBe(1);
     await settle(db, deps);
     expect((await listMyPlans(db, alex))[0].status).toBe("expired");
+  });
+});
+
+describe("agent network: calendar trouble", () => {
+  it("warns instead of quietly treating an unreadable calendar as free", async () => {
+    const { db, alex, jordan } = await network();
+    await addConcert(db);
+    const { decider, calls } = fakeDecider();
+    // Jordan's calendar can't be read (e.g. a revoked Google grant).
+    const { deps } = makeDeps({ decider, now: NOW, calendars: { [jordan]: null } });
+    await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"] });
+    await settle(db, deps);
+    const forJordan = calls.notice.find((n) => n.userName === "Jordan" && n.kind === "suggestion");
+    const forAlex = calls.notice.find((n) => n.userName === "Alex" && n.kind === "suggestion");
+    expect(forJordan?.calendarChecked).toBe(false);
+    expect(forAlex?.calendarChecked).toBe(true);
+    const { templateNotice } = await import("./decide");
+    expect(templateNotice(forJordan!)).toContain("couldn't check your calendar");
   });
 });
 

@@ -75,7 +75,10 @@ async function organizerFreeSlots(db: Db, deps: AgentDeps, plan: Pick<Plan, "org
     weekends: profile?.basics.weekends ?? true,
   });
   const availability = await checkAvailability(deps.calendar, plan.organizerId, all);
-  return availability.slots.filter((s) => s.verdict === "free" || s.verdict === "unknown").map(({ start, end }) => ({ start, end }));
+  return {
+    slots: availability.slots.filter((s) => s.verdict === "free" || s.verdict === "unknown").map(({ start, end }) => ({ start, end })),
+    connected: availability.connected,
+  };
 }
 
 export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput): Promise<StartPlanResult> {
@@ -121,14 +124,18 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
   };
 
   let candidates: PlanSlot[];
+  let organizerCalendar: boolean;
   if (event) {
     const slot = { start: event.startAt.toISOString(), end: new Date(event.startAt.getTime() + durationMinutes * 60_000).toISOString() };
     const mine = await checkAvailability(deps.calendar, input.organizerId, [slot]);
     const verdict = mine.slots[0].verdict;
     if (verdict === "busy" || verdict === "away") return { kind: "organizer_unavailable", reason: verdict };
     candidates = [slot];
+    organizerCalendar = mine.connected;
   } else {
-    candidates = nextRound(await organizerFreeSlots(db, deps, shape), []);
+    const free = await organizerFreeSlots(db, deps, shape);
+    candidates = nextRound(free.slots, []);
+    organizerCalendar = free.connected;
     if (!candidates.length) return { kind: "no_times" };
   }
 
@@ -161,16 +168,21 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
   if (!eligible.length) return { kind: "nobody_fits" };
 
   const organizerName = (await getUserNames(db, [input.organizerId])).get(input.organizerId)?.name ?? "A friend";
+  // Short ids the model can copy reliably, mapped back to user ids in code.
+  const shortIds = new Map(eligible.map((f, i) => [`f${i}`, f.userId]));
   const pick = await deps.decider.pickFriends({
     plan: brief,
     organizerName: firstName(organizerName),
-    friends: eligible.map((f) => ({ id: f.userId, name: firstName(f.name), card: f.card })),
-    namedIds,
+    friends: eligible.map((f, i) => ({ id: `f${i}`, name: firstName(f.name), card: f.card })),
+    namedIds: namedIds ? eligible.flatMap((f, i) => (namedIds.includes(f.userId) ? [`f${i}`] : [])) : null,
   });
-  const eligibleIds = new Set(eligible.map((f) => f.userId));
-  const invites = [...new Map(pick.invite.filter((i) => eligibleIds.has(i.friendId)).map((i) => [i.friendId, i])).values()]
-    .slice(0, MAX_INVITES)
-    .map((i) => ({ userId: i.friendId, why: i.why.replace(/\s+/g, " ").trim().slice(0, 280) }));
+  const invites = [
+    ...new Map(
+      pick.invite
+        .filter((i) => shortIds.has(i.friendId))
+        .map((i) => [shortIds.get(i.friendId)!, { userId: shortIds.get(i.friendId)!, why: i.why.replace(/\s+/g, " ").trim().slice(0, 280) }]),
+    ).values(),
+  ].slice(0, MAX_INVITES);
   if (!invites.length) return { kind: "nobody_fits" };
 
   const expiresAt = event ? new Date(event.startAt.getTime() - LEAD_MS) : shape.windowEnd;
@@ -194,7 +206,7 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
       })
       .returning();
     await tx.insert(schema.planParticipants).values([
-      { planId: plan.id, userId: input.organizerId, role: "organizer", taskState: "working", interested: true },
+      { planId: plan.id, userId: input.organizerId, role: "organizer", taskState: "working", interested: true, calendarChecked: organizerCalendar },
       ...invites.map((i) => ({ planId: plan.id, userId: i.userId, role: "invitee" as const, why: i.why })),
     ]);
     await callForBids(tx, plan, invites.map((i) => i.userId), candidates, 1, firstName(organizerName), brief, now);
@@ -275,7 +287,7 @@ export async function tally(db: Db, deps: AgentDeps, planId: string): Promise<vo
   let more: PlanSlot[] | null = null;
   if (first.action === "next_round") {
     const tried = [...before.tried, ...before.candidates];
-    more = nextRound(await organizerFreeSlots(db, deps, before), tried);
+    more = nextRound((await organizerFreeSlots(db, deps, before)).slots, tried);
   }
 
   const outcome = await db.transaction(async (tx) => {
@@ -297,11 +309,13 @@ export async function tally(db: Db, deps: AgentDeps, planId: string): Promise<vo
 
 async function applyAward(tx: Tx, plan: Plan, parts: Participant[], best: ScoredSlot, now: Date) {
   const start = new Date(best.slot.start);
+  const proposal = plan.proposal + 1;
   const expiresAt = new Date(Math.min(plan.expiresAt.getTime(), now.getTime() + PROPOSAL_TTL_MS, start.getTime() - LEAD_MS));
   await tx
     .update(schema.plans)
     .set({
       status: "proposed",
+      proposal,
       finalStart: start,
       finalEnd: new Date(best.slot.end),
       tried: [...plan.tried, ...plan.candidates],
@@ -326,15 +340,15 @@ async function applyAward(tx: Tx, plan: Plan, parts: Participant[], best: Scored
     role: "coordinator",
     round: plan.round,
     data: { round: plan.round, slot: best.slot, attendeeCount: attending.length },
-    dedupeKey: `award:${plan.id}:${plan.round}`,
+    dedupeKey: `award:${plan.id}:${proposal}`,
   });
   for (const userId of attending) {
     await enqueue(tx, {
       kind: "surface",
       userId,
       planId: plan.id,
-      payload: { kind: "suggestion", round: plan.round },
-      dedupeKey: `surface:${plan.id}:${userId}:suggestion:${plan.round}`,
+      payload: { kind: "suggestion", seq: proposal },
+      dedupeKey: `surface:${plan.id}:${userId}:suggestion:${proposal}`,
     });
   }
   log("agents", "plan awarded", {
@@ -396,7 +410,7 @@ async function notifyKnowers(tx: Tx, plan: Plan, parts: Participant[], kind: "ex
     if (p.userId === except || p.humanStatus === "declined") continue;
     const knows = p.role === "organizer" ? plan.origin === "chat" || plan.finalStart !== null || p.humanStatus !== null : p.humanStatus !== null;
     if (!knows) continue;
-    await enqueue(tx, { kind: "surface", userId: p.userId, planId: plan.id, payload: { kind, round: plan.round }, dedupeKey: `surface:${plan.id}:${p.userId}:${kind}:${plan.round}` });
+    await enqueue(tx, { kind: "surface", userId: p.userId, planId: plan.id, payload: { kind, seq: plan.proposal }, dedupeKey: `surface:${plan.id}:${p.userId}:${kind}:${plan.proposal}` });
   }
 }
 
@@ -430,7 +444,7 @@ export async function respondToPlan(
 
     const canReopen = plan.status === "proposed" && plan.kind === "flexible" && plan.round < MAX_ROUNDS;
     if (decision === "another_time" && canReopen) {
-      await postMessage(tx, { planId, kind: "human_another_time", role: "user", fromUser: userId, taskId: me.taskId, round: plan.round, data: {}, dedupeKey: `another:${planId}:${userId}:${plan.round}` });
+      await postMessage(tx, { planId, kind: "human_another_time", role: "user", fromUser: userId, taskId: me.taskId, round: plan.round, data: {}, dedupeKey: `another:${planId}:${userId}:${plan.proposal}` });
       // Drop the awarded slot and re-tally this round's bids, which still stand: the next best
       // slot wins if there is one, otherwise a new round starts, skipping every slot tried.
       const rejected = { start: plan.finalStart!.toISOString(), end: plan.finalEnd!.toISOString() };
@@ -459,7 +473,7 @@ export async function respondToPlan(
 
     if (decision === "accept") {
       await tx.update(schema.planParticipants).set({ humanStatus: "accepted", taskState: "completed" }).where(mine);
-      await postMessage(tx, { planId, kind: "human_accepted", role: "user", fromUser: userId, taskId: me.taskId, round: plan.round, data: {}, dedupeKey: `accepted:${planId}:${userId}` });
+      await postMessage(tx, { planId, kind: "human_accepted", role: "user", fromUser: userId, taskId: me.taskId, round: plan.round, data: {}, dedupeKey: `accepted:${planId}:${userId}:${plan.proposal}` });
       const accepted = parts.filter((p) => p.attending && (p.humanStatus === "accepted" || p.userId === userId));
       const organizerIn = accepted.some((p) => p.role === "organizer");
       const friendsIn = accepted.filter((p) => p.role === "invitee").length;
@@ -474,7 +488,7 @@ export async function respondToPlan(
 
     // Decline (or another time when no more rounds are possible).
     await tx.update(schema.planParticipants).set({ humanStatus: "declined", taskState: "rejected", attending: false }).where(mine);
-    await postMessage(tx, { planId, kind: "human_declined", role: "user", fromUser: userId, taskId: me.taskId, round: plan.round, data: {}, dedupeKey: `declined:${planId}:${userId}` });
+    await postMessage(tx, { planId, kind: "human_declined", role: "user", fromUser: userId, taskId: me.taskId, round: plan.round, data: {}, dedupeKey: `declined:${planId}:${userId}:${plan.proposal}` });
     if (plan.status === "proposed") {
       const stillPossible = parts.filter((p) => p.role === "invitee" && p.userId !== userId && p.attending && p.humanStatus !== "declined");
       if (me.role === "organizer" || stillPossible.length < plan.minAccepts - 1) {
@@ -530,7 +544,7 @@ export async function finalize(db: Db, deps: AgentDeps, planId: string) {
         kind: "surface",
         userId: p.userId,
         planId,
-        payload: { kind: "confirmed", round: plan.round, calendarWritten: Boolean(written) },
+        payload: { kind: "confirmed", seq: plan.proposal, calendarWritten: Boolean(written) },
         dedupeKey: `surface:${planId}:${p.userId}:confirmed`,
       });
     }

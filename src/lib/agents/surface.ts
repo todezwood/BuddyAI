@@ -1,5 +1,4 @@
-import { eq } from "drizzle-orm";
-import { schema, type Db } from "@/lib/db";
+import type { Db } from "@/lib/db";
 import { logError } from "@/lib/log";
 import { getFullProfile } from "@/lib/profile/store";
 import { firstName, templateNotice, type NoticeInput } from "./decide";
@@ -10,7 +9,7 @@ export type SurfaceKind = NoticeInput["kind"];
 
 // A person's own Buddy tells them about a plan in their chat. Only people attending are named,
 // and the line is written from this person's own context.
-export async function surface(db: Db, deps: AgentDeps, planId: string, userId: string, kind: SurfaceKind, opts: { round: number; calendarWritten?: boolean }) {
+export async function surface(db: Db, deps: AgentDeps, planId: string, userId: string, kind: SurfaceKind, opts: { seq: number; calendarWritten?: boolean }) {
   const plan = await getPlan(db, planId);
   if (!plan) return;
   const parts = await getParticipants(db, planId);
@@ -21,7 +20,6 @@ export async function surface(db: Db, deps: AgentDeps, planId: string, userId: s
 
   const others = visibleOthers(parts, userId);
   const names = await getUserNames(db, [plan.organizerId, userId, ...others.map((p) => p.userId)]);
-  const [user] = await db.select({ token: schema.users.googleRefreshToken }).from(schema.users).where(eq(schema.users.id, userId));
   const input: NoticeInput = {
     userName: firstName(names.get(userId)?.name ?? ""),
     profile: await getFullProfile(db, userId),
@@ -31,7 +29,9 @@ export async function surface(db: Db, deps: AgentDeps, planId: string, userId: s
     others: others.map((p) => firstName(names.get(p.userId)?.name ?? "")).filter(Boolean),
     isOrganizer: me.role === "organizer",
     organizerName: firstName(names.get(plan.organizerId)?.name ?? "A friend"),
-    calendarChecked: kind === "confirmed" ? (opts.calendarWritten ?? false) : Boolean(user?.token),
+    // Whether their calendar was actually read for this plan, not just whether it's connected:
+    // a revoked grant must not quietly turn into "works for you".
+    calendarChecked: kind === "confirmed" ? (opts.calendarWritten ?? false) : me.calendarChecked !== false,
   };
 
   let text: string;
@@ -47,6 +47,6 @@ export async function surface(db: Db, deps: AgentDeps, planId: string, userId: s
     planId,
     kind: kind === "suggestion" ? "suggestion" : "update",
     text,
-    dedupeKey: `notice:${planId}:${userId}:${kind}:${opts.round}`,
+    dedupeKey: `notice:${planId}:${userId}:${kind}:${opts.seq}`,
   });
 }

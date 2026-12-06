@@ -19,7 +19,7 @@ async function run(db: Db, deps: AgentDeps, task: Task) {
       return tally(db, deps, task.planId!);
     case "surface":
       return surface(db, deps, task.planId!, task.userId!, payload.kind as SurfaceKind, {
-        round: Number(payload.round ?? 0),
+        seq: Number(payload.seq ?? 0),
         calendarWritten: payload.calendarWritten as boolean | undefined,
       });
     case "finalize":

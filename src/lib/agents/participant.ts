@@ -75,6 +75,7 @@ export async function bid(db: Db, deps: AgentDeps, planId: string, userId: strin
         declineReason: payload.declineReason,
         bid: payload.slots,
         bidRound: round,
+        calendarChecked: availability.connected,
         taskState: payload.interested ? "completed" : "rejected",
       })
       .where(and(eq(schema.planParticipants.planId, planId), eq(schema.planParticipants.userId, userId)));

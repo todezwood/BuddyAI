@@ -1,5 +1,5 @@
 {
-  "id": "cf804738-f80e-4d61-82b2-76a2fdfe822b",
+  "id": "af11070f-77fd-4e7b-8aa1-65e7e27e2d8e",
   "prevId": "26efcaaf-deee-407d-8660-8a813e32e381",
   "version": "7",
   "dialect": "postgresql",
@@ -1177,6 +1177,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "calendar_checked": {
+          "name": "calendar_checked",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
         "attending": {
           "name": "attending",
           "type": "boolean",
@@ -1349,6 +1355,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "proposal": {
+          "name": "proposal",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "min_accepts": {
           "name": "min_accepts",

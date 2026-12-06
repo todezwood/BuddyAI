@@ -216,6 +216,8 @@ export const plans = pgTable(
       .notNull()
       .default("screening"),
     round: integer("round").notNull().default(1),
+    // Counts awards; a plan can be re-awarded in the same round after "another time".
+    proposal: integer("proposal").notNull().default(0),
     // The organizer plus at least one friend.
     minAccepts: integer("min_accepts").notNull().default(2),
     // This round's candidate slots, and every slot already tried in an earlier round.
@@ -255,6 +257,8 @@ export const planParticipants = pgTable(
     declineReason: text("decline_reason", { enum: ["not_interested", "unavailable", "other"] }),
     bid: jsonb("bid").$type<(PlanSlot & { pref: SlotPref })[]>(),
     bidRound: integer("bid_round"),
+    // Whether this person's own calendar could actually be read for their latest answer.
+    calendarChecked: boolean("calendar_checked"),
     // In the awarded slot's group. Only these people are ever named to each other.
     attending: boolean("attending").notNull().default(false),
     humanStatus: text("human_status", { enum: ["pending", "accepted", "declined"] }),
