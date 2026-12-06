@@ -1,7 +1,6 @@
 import "server-only";
 import type {
   BetaMessageParam,
-  BetaThinkingPrefixMismatchBehavior,
   BetaToolResultBlockParam,
   BetaToolUseBlock,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
@@ -60,12 +59,9 @@ export async function runChatRound(opts: {
   user: ChatUser;
   history: BetaMessageParam[];
   text: string;
-  signal: AbortSignal;
   emit: (frame: ChatFrame) => void;
-  // Tests set "error" to prove the stored history still matches exactly.
-  onThinkingMismatch?: BetaThinkingPrefixMismatchBehavior;
 }): Promise<RoundResult> {
-  const { db, user, history, text, signal, emit, onThinkingMismatch = "drop_block" } = opts;
+  const { db, user, history, text, emit } = opts;
   const fallback = fallbackParams();
   const context = await buildTurnContext(db, user, history, new Date());
   const turns: BetaMessageParam[] = [
@@ -74,21 +70,18 @@ export async function runChatRound(opts: {
   ];
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const stream = claude().beta.messages.stream(
-      {
-        ...fallback,
-        betas: [...fallback.betas, BINDING_BETA],
-        model: MODEL,
-        max_tokens: 16000,
-        thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: onThinkingMismatch } },
-        output_config: { effort: "low" },
-        cache_control: { type: "ephemeral" },
-        system: SYSTEM_PROMPT,
-        tools: TOOLS,
-        messages: [...history, ...turns],
-      },
-      { signal },
-    );
+    const stream = claude().beta.messages.stream({
+      ...fallback,
+      betas: [...fallback.betas, BINDING_BETA],
+      model: MODEL,
+      max_tokens: 16000,
+      thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
+      output_config: { effort: "low" },
+      cache_control: { type: "ephemeral" },
+      system: SYSTEM_PROMPT,
+      tools: TOOLS,
+      messages: [...history, ...turns],
+    });
     for await (const event of stream) {
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
         emit({ type: "text", text: event.delta.text });

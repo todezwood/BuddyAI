@@ -41,7 +41,6 @@ export async function POST(request: Request) {
           user: { id: user.id, name: user.name, city: user.city },
           history,
           text: body.data.text,
-          signal: new AbortController().signal,
           emit,
         });
         if (result.kind === "ok") {
