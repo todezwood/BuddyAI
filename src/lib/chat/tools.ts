@@ -10,11 +10,14 @@ import { LumaNotConnected, searchLumaEvents } from "@/lib/luma/mcp";
 import { LumaReconnectNeeded } from "@/lib/luma/oauth";
 import { findShowsForUser, loadMusicTaste } from "@/lib/music/service";
 import { formatWhen } from "@/app/_components/format";
-import { PLAN_TOOLS, planToolStatus, runPlanTool } from "@/lib/agents/chat-tools";
+import { PLAN_TOOLS, planToolStatus, runPlanTool, type ToolContext } from "@/lib/agents/chat-tools";
 import type { ChatUser } from "./context";
-import type { EventCard } from "./types";
+import type { EventCard, PickerView } from "./types";
 
-// Buddy's tools. All are read-only: nothing here buys, RSVPs or contacts anyone. The full set is
+export type { ToolContext };
+
+// Buddy's tools. Nothing here buys or RSVPs, and friends' Buddies are asked only once the user
+// confirms a plan card (a tap, or a yes Buddy passes on with send_plan). The full set is
 // sent on every request, connected or not, because changing the tool list mid-conversation
 // invalidates Claude's earlier thinking blocks; a missing connection is an ordinary result.
 
@@ -82,7 +85,10 @@ export const TOOLS: BetaTool[] = [
   ...PLAN_TOOLS,
 ];
 
-export type ToolOutcome = { content: string; isError?: boolean; cards?: EventCard[] };
+export type ToolOutcome = { content: string; isError?: boolean; cards?: EventCard[]; picker?: PickerView };
+
+// For calls made outside a chat round (tests): no history, no card to place.
+const NO_CONTEXT: ToolContext = { toolUseId: "", historyLength: 0, generation: 0, userTexts: [] };
 
 function price(cents: number | null) {
   if (cents === 0) return "free";
@@ -105,7 +111,7 @@ export function toolStatus(name: string, input: unknown): string {
   }
 }
 
-export async function runTool(db: Db, user: ChatUser, name: string, input: unknown): Promise<ToolOutcome> {
+export async function runTool(db: Db, user: ChatUser, name: string, input: unknown, ctx: ToolContext = NO_CONTEXT): Promise<ToolOutcome> {
   try {
     switch (name) {
       case "search_luma_events":
@@ -117,7 +123,7 @@ export async function runTool(db: Db, user: ChatUser, name: string, input: unkno
       case "show_event_cards":
         return await showCards(db, input);
       default:
-        return (await runPlanTool(db, user, name, input)) ?? { content: `Unknown tool: ${name}`, isError: true };
+        return (await runPlanTool(db, user, name, input, ctx)) ?? { content: `Unknown tool: ${name}`, isError: true };
     }
   } catch (error) {
     logError("chat", "tool failed", error, { user: user.id, tool: name });

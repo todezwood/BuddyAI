@@ -192,6 +192,23 @@ export const lumaConnections = pgTable("luma_connections", {
 // context, each participant's part of it is an A2A task, and agent_messages are A2A messages.
 
 export type PlanSlot = { start: string; end: string };
+
+// A plan draft's details (see planDrafts).
+export type DraftRequest = {
+  eventRef: string | null;
+  activity: string | null;
+  after: string | null;
+  before: string | null;
+  startHour: number | null;
+  askAgain: boolean;
+  evenIfBusy: boolean;
+};
+// how: exact (the name Buddy passed), close (a typo or short form of it: asked is what was
+// passed), mentioned (Buddy named nobody but the user did), picked (Buddy chose from cards).
+export type DraftPerson = { userId: string; name: string; how: "exact" | "close" | "mentioned" | "picked"; asked?: string };
+export type DraftQuestion = { asked: string; options: { userId: string; name: string }[] };
+// What the user sees after a send. fix: a one-tap retry the card can offer.
+export type DraftOutcome = { text: string; ok: boolean; fix?: "even_if_busy" | "ask_again" };
 export type SlotPref = "great" | "ok" | "only_if_needed" | "no";
 export type MessagePart = { data: unknown; mediaType: "application/json" };
 
@@ -366,6 +383,54 @@ export const chatNotices = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("chat_notices_user_idx").on(t.userId)],
+);
+
+// Who a plan started from chat would ask, waiting for the user to confirm (a tap on the card or a
+// "yes" in a later message). Nothing reaches a friend's Buddy until a draft is sent; then it
+// becomes a real plan. Kept out of `plans` so a draft is never counted as a live plan, held
+// against a friend, or seen by the scout.
+export const planDrafts = pgTable(
+  "plan_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizerId: uuid("organizer_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // The chat generation it was made in: Start over makes every older draft unsendable.
+    generation: integer("generation").notNull(),
+    // The make_plan_with_friends call that showed it, to put the card back in place on reload.
+    toolUseId: text("tool_use_id").notNull(),
+    // Chat history length when it was made. Buddy may only send it from a later round, so it
+    // can never confirm its own suggestion before the user has answered.
+    anchor: integer("anchor").notNull(),
+    status: text("status", { enum: ["pending", "sent", "cancelled", "replaced"] }).notNull().default("pending"),
+    title: text("title").notNull(),
+    request: jsonb("request").$type<DraftRequest>().notNull(),
+    // Who's on the card, in order. Every one of them is asked when it's sent as is.
+    people: jsonb("people").$type<DraftPerson[]>().notNull().default([]),
+    // Names that fit more than one friend: the user picks one before it can be sent.
+    questions: jsonb("questions").$type<DraftQuestion[]>().notNull().default([]),
+    // Names that aren't friends on Buddy.
+    unknown: jsonb("unknown").$type<string[]>().notNull().default([]),
+    // Why nobody is on the card yet: Buddy found no fit, or every name was unknown.
+    empty: text("empty", { enum: ["no_fit", "unknown"] }),
+    // The latest send attempt's outcome as the user sees it, and how many there were.
+    outcome: jsonb("outcome").$type<DraftOutcome>(),
+    attempts: integer("attempts").notNull().default(0),
+    planId: uuid("plan_id").references(() => plans.id, { onDelete: "set null" }),
+    // A tap since Buddy's last turn that Buddy hasn't been told about yet (sent or cancelled from
+    // the card), and the history length when it was last put in Buddy's context.
+    tapped: boolean("tapped").notNull().default(false),
+    contextAnchor: integer("context_anchor"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // One draft waiting at a time, so "yes" can only ever mean one card.
+    uniqueIndex("plan_drafts_one_pending").on(t.organizerId).where(sql`status = 'pending'`),
+    index("plan_drafts_organizer_idx").on(t.organizerId),
+  ],
 );
 
 // Claude-backed requests per user per UTC day, by route, so one account can't run up the bill.

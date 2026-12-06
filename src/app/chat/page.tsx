@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { draftsByToolUse, pickerView } from "@/lib/agents/drafts";
 import { listNotices } from "@/lib/agents/store";
 import { getCurrentUser } from "@/lib/auth";
-import { shownEventIds, visibleItems } from "@/lib/chat/history";
+import { planToolUseIds, shownEventIds, visibleItems } from "@/lib/chat/history";
 import { getChatHistory } from "@/lib/chat/store";
 import { db } from "@/lib/db";
 import { getEventCards } from "@/lib/events/store";
+import { getFriendCards } from "@/lib/friends/store";
 import { findShowsForUser } from "@/lib/music/service";
 import { getSpotifyConnection } from "@/lib/music/store";
 import { getOnboardingStage } from "@/lib/profile/store";
@@ -38,11 +40,16 @@ async function Conversation() {
   const [spotify, history] = await Promise.all([getSpotifyConnection(db, user.id), getChatHistory(db, user.id)]);
   const cards = await getEventCards(db, shownEventIds(history));
   const cardsById = new Map(cards.map((card) => [card.id, card]));
-  const items = visibleItems(history, cardsById);
+  // Plan cards (who would be asked), as they stand now: sent, waiting, or cancelled.
+  const drafts = await draftsByToolUse(db, user.id, planToolUseIds(history));
+  const friends = drafts.size ? await getFriendCards(db, user.id) : [];
+  const now = new Date();
+  const pickers = new Map([...drafts].map(([toolUseId, draft]) => [toolUseId, pickerView(draft, friends, now)]));
+  const items = visibleItems(history, cardsById, pickers);
   // Each plan notice sits after the chat items that existed when Buddy surfaced it.
   const notices = (await listNotices(db, user.id)).map((n) => ({
     ...n,
-    at: visibleItems(history.slice(0, n.anchor), cardsById).length,
+    at: visibleItems(history.slice(0, n.anchor), cardsById, pickers).length,
   }));
 
   return (

@@ -54,6 +54,7 @@ export async function POST(request: Request) {
           text: body.data.text,
           emit,
           mode: body.data.voice ? "voice" : "chat",
+          generation,
         });
         log("chat", "round", {
           user: user.id,
