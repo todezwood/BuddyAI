@@ -109,8 +109,9 @@ export async function runChatRound(opts: {
     // A refusal can cut a tool call off mid-input; never run that turn's tools.
     if (message.stop_reason === "refusal") return { kind: "discard", reason: "refusal" };
 
+    // Cut off mid-reply or mid tool call: don't store a half answer.
+    if (message.stop_reason === "max_tokens") return { kind: "discard", reason: "max_tokens" };
     const toolUses = message.content.filter((b): b is BetaToolUseBlock => b.type === "tool_use");
-    if (toolUses.length && message.stop_reason === "max_tokens") return { kind: "discard", reason: "max_tokens" };
 
     // Echo the content back unchanged, thinking and fallback blocks included.
     turns.push({ role: "assistant", content: message.content });

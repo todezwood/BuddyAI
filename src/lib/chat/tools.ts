@@ -8,8 +8,7 @@ import { getFriendCards } from "@/lib/friends/store";
 import { logError } from "@/lib/log";
 import { LumaNotConnected, searchLumaEvents } from "@/lib/luma/mcp";
 import { LumaReconnectNeeded } from "@/lib/luma/oauth";
-import { findShowsForUser } from "@/lib/music/service";
-import { getSpotifyConnection } from "@/lib/music/store";
+import { findShowsForUser, loadMusicTaste } from "@/lib/music/service";
 import { formatWhen } from "@/app/_components/format";
 import type { ChatUser } from "./context";
 import type { EventCard } from "./types";
@@ -165,11 +164,29 @@ async function searchLuma(db: Db, user: ChatUser, input: unknown): Promise<ToolO
 async function musicShows(db: Db, user: ChatUser, input: unknown): Promise<ToolOutcome> {
   const parsed = NoInput.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  if (!(await getSpotifyConnection(db, user.id))) {
+  // Refreshes the artist list from Spotify when it's missing or a day old, so a failed first
+  // read doesn't look like "no artists" forever.
+  const taste = await loadMusicTaste(db, user.id);
+  if (taste.status === "not_connected") {
     return { content: "Spotify isn't connected. Tell the user to connect it in Profile → Connected apps." };
   }
-  const { matches } = await findShowsForUser(db, user.id, user.city);
-  if (!matches.length) return { content: `None of the user's Spotify artists have shows in ${user.city} coming up.` };
+  if (taste.status === "reconnect") {
+    return { content: "Spotify access expired. Tell the user to reconnect Spotify in Profile → Connected apps." };
+  }
+  if (taste.status === "not_allowlisted") {
+    return { content: "Spotify hasn't approved this account for Buddy's test app yet, so artists can't be read. Tell the user." };
+  }
+  if (!taste.taste.artists.length) return { content: "The user's Spotify has no top or followed artists yet." };
+
+  const { matches, sources } = await findShowsForUser(db, user.id, user.city);
+  if (!matches.length) {
+    const failed = sources.some((s) => s.status === "error" || s.status === "blocked");
+    return {
+      content: failed
+        ? `Couldn't check concert listings for ${user.city} right now. Tell the user to try again later.`
+        : `None of the user's Spotify artists have shows in ${user.city} coming up.`,
+    };
+  }
   return {
     content: JSON.stringify(
       matches.slice(0, MAX_RESULTS).map(({ event, matchedArtists }) => ({

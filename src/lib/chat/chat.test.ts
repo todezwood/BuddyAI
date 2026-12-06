@@ -191,4 +191,17 @@ describe("visible history", () => {
       { kind: "buddy", text: "This one's right up your alley." },
     ]);
   });
+
+  it("shows no cards for a show_event_cards call that failed", () => {
+    const messages: BetaMessageParam[] = [
+      { role: "user", content: "show me" },
+      {
+        role: "assistant",
+        content: [{ type: "tool_use", id: "t1", name: "show_event_cards", input: { event_ids: ["luma:evt-1"] } }],
+      },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "Invalid input", is_error: true }] },
+    ];
+    expect(shownEventIds(messages)).toEqual([]);
+    expect(visibleItems(messages, new Map())).toEqual([{ kind: "user", text: "show me" }]);
+  });
 });
