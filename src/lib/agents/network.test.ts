@@ -118,6 +118,51 @@ describe("agent network: a flexible plan", () => {
     expect(sat?.pref).toBe("no");
   });
 
+  it("treats a friend with the organizer's own name as the friend, and lists real names for a misspelled one", async () => {
+    const { db, alex, jordan } = await network();
+    // Two different accounts with one name (e.g. someone's second Google account).
+    await db.update(schema.users).set({ name: "Alex Rivera" }).where(eq(schema.users.id, jordan));
+    const { decider, calls } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+
+    // A typo is never guessed: Buddy gets the real names back to retry with.
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Dinner", friendNames: ["Alx"] })).toEqual({
+      kind: "unknown_friends",
+      names: ["Alx"],
+      known: expect.arrayContaining(["Alex Rivera", "Sam Park"]),
+    });
+
+    const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Dinner", friendNames: ["Alex Rivera"] });
+    expect(started).toMatchObject({ kind: "started", inviting: ["Alex"] });
+    const invitees = await db.select().from(schema.planParticipants).where(eq(schema.planParticipants.role, "invitee"));
+    expect(invitees.map((p) => p.userId)).toEqual([jordan]);
+    expect(calls.pick.at(-1)?.friends.map((f) => f.name)).toEqual(["Alex"]);
+  });
+
+  it("matches names regardless of case, spacing and accents, and asks when a first name fits two friends", async () => {
+    const { db, alex, jordan, sam } = await network();
+    await db.update(schema.users).set({ name: "José Núñez" }).where(eq(schema.users.id, jordan));
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Tacos", friendNames: ["  jose   NUNEZ "] })).toMatchObject({
+      kind: "started",
+      inviting: ["José"],
+    });
+
+    await db.update(schema.users).set({ name: "José Park" }).where(eq(schema.users.id, sam));
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Drinks", friendNames: ["Jose"] })).toEqual({
+      kind: "ambiguous_friends",
+      names: ["Jose"],
+      options: expect.arrayContaining(["José Núñez", "José Park"]),
+    });
+    // The full name settles it.
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Drinks", friendNames: ["José Park"] })).toMatchObject({
+      kind: "started",
+      inviting: ["José"],
+    });
+  });
+
   it("re-runs on 'another time' and expires quietly when nothing is left", async () => {
     const { db, alex, jordan } = await network();
     const { decider } = fakeDecider();

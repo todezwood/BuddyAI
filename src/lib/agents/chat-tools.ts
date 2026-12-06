@@ -2,6 +2,7 @@ import "server-only";
 import type { BetaTool } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { z } from "zod";
 import type { Db } from "@/lib/db";
+import { log, logError } from "@/lib/log";
 import { checkMyEvenings, listMyPlans, respondToPlan, startPlan, type StartPlanResult } from "./index";
 
 // Buddy's plan tools for the Chat tab. Starting a plan hands it to the agent network: the
@@ -113,7 +114,8 @@ function invalid(error: z.ZodError): Outcome {
   return { content: `Invalid input: ${z.prettifyError(error)}`, isError: true };
 }
 
-export function describeStart(result: StartPlanResult): Outcome {
+// named: the user asked for specific friends, so a refusal must not read as "their cards say no".
+export function describeStart(result: StartPlanResult, named = false): Outcome {
   switch (result.kind) {
     case "started": {
       const who = result.inviting ? `${result.inviting.join(", ")}'s Buddies` : "a few friends' Buddies whose cards fit";
@@ -124,9 +126,19 @@ export function describeStart(result: StartPlanResult): Outcome {
     case "needs_friends":
       return { content: "The user has no friends on Buddy yet. They can add friends by email on the Friends page." };
     case "unknown_friends":
-      return { content: `No friends on Buddy named ${result.names.join(", ")}. Use names from get_friend_cards, or suggest adding them on the Friends page.` };
+      return {
+        content: `No friends on Buddy named ${result.names.join(", ")}. The user's friends on Buddy are: ${result.known.join(", ")}. If one of those is clearly who they meant (a typo or nickname), call make_plan_with_friends again with that exact name; if unsure, ask them. If it's someone else, suggest adding them on the Friends page.`,
+      };
+    case "ambiguous_friends":
+      return {
+        content: `More than one friend matches ${result.names.join(", ")}: ${result.options.join(", ")}. Ask the user which one they mean, then call make_plan_with_friends again with that full name.`,
+      };
     case "nobody_fits":
-      return { content: "None of the user's friends' cards suggest they'd be into this. Say so kindly, and offer to ask specific friends anyway or try something else." };
+      return {
+        content: named
+          ? "Couldn't start this plan with those friends (for example, they may already have been asked about it). Don't guess at a reason or say anything about how they feel; offer something else or a different plan."
+          : "None of the user's friends' cards suggest they'd be into this. Say so kindly, and offer to ask specific friends anyway or try something else.",
+      };
     case "event_not_found":
       return { content: "That event id isn't one Buddy knows. Search for it again first.", isError: true };
     case "event_passed":
@@ -151,8 +163,9 @@ export async function runPlanTool(_db: Db, user: User, name: string, input: unkn
       if (!event_id && !activity) return { content: "Give either event_id or activity.", isError: true };
       const badRange = rangeProblem(after, before);
       if (badRange) return badRange;
-      return describeStart(
-        await startPlan({
+      let result: StartPlanResult;
+      try {
+        result = await startPlan({
           organizerId: user.id,
           origin: "chat",
           eventRef: event_id,
@@ -161,8 +174,18 @@ export async function runPlanTool(_db: Db, user: User, name: string, input: unkn
           windowStart: after ? new Date(after) : null,
           windowEnd: before ? new Date(before) : null,
           startHour: start_hour ?? null,
-        }),
-      );
+        });
+      } catch (error) {
+        logError("agents", "plan start failed", error, { user: user.id, event: event_id, activity });
+        // The model never sees the error, so it must not invent a cause for it.
+        return {
+          content:
+            "Starting the plan failed because of a temporary problem on Buddy's side; nothing was sent to anyone. Tell the user it didn't go through and to try again in a minute. Don't guess at a reason: it isn't about their friends, names or calendars.",
+          isError: true,
+        };
+      }
+      if (result.kind !== "started") log("agents", "plan not started", { user: user.id, result: result.kind });
+      return describeStart(result, Boolean(friends?.length));
     }
     case "get_my_plans": {
       const parsed = NoInput.safeParse(input);

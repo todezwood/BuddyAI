@@ -51,7 +51,10 @@ export type StartPlanResult =
   // picked from cards it's null: naming them would later reveal who said no.
   | { kind: "started"; planId: string; inviting: string[] | null; times: number }
   | { kind: "needs_friends" }
-  | { kind: "unknown_friends"; names: string[] }
+  // known: the organizer's friends' names, so Buddy can retry with the right spelling.
+  | { kind: "unknown_friends"; names: string[]; known: string[] }
+  // A name that fits more than one friend (two Sams): options are their full names.
+  | { kind: "ambiguous_friends"; names: string[]; options: string[] }
   | { kind: "nobody_fits" }
   | { kind: "event_not_found" }
   | { kind: "event_passed" }
@@ -72,6 +75,20 @@ function matchesWord(text: string, needle: string) {
   const a = text.toLowerCase();
   const b = needle.toLowerCase().trim();
   return b.length > 2 && (a.includes(b) || b.includes(a));
+}
+
+// Case, spacing and accents don't matter; spelling does. A near miss ("Jamar" for "Jarmar")
+// is reported back with the real names rather than guessed, so the wrong friend is never asked.
+function normalName(name: string) {
+  return name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+// Friends a name refers to: an exact full name wins, otherwise every friend with that first name.
+function matchFriend<F extends { name: string }>(friends: F[], raw: string): F[] {
+  const name = normalName(raw);
+  if (!name) return [];
+  const full = friends.filter((f) => normalName(f.name) === name);
+  return full.length ? full : friends.filter((f) => normalName(firstName(f.name)) === name);
 }
 
 async function organizerFreeSlots(db: Db, deps: AgentDeps, plan: Pick<Plan, "organizerId" | "windowStart" | "windowEnd" | "startHour" | "durationMinutes">) {
@@ -102,14 +119,19 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
   let namedIds: string[] | null = null;
   if (input.friendNames?.length) {
     const unknown: string[] = [];
+    const ambiguous: string[] = [];
+    const options = new Set<string>();
     namedIds = [];
     for (const raw of input.friendNames) {
-      const name = raw.trim().toLowerCase();
-      const hit = friends.find((f) => f.name.toLowerCase() === name || firstName(f.name).toLowerCase() === name);
-      if (hit) namedIds.push(hit.userId);
-      else unknown.push(raw);
+      const match = matchFriend(friends, raw);
+      if (match.length === 1) namedIds.push(match[0].userId);
+      else if (match.length) {
+        ambiguous.push(raw);
+        match.forEach((f) => options.add(f.name));
+      } else unknown.push(raw);
     }
-    if (unknown.length) return { kind: "unknown_friends", names: unknown };
+    if (unknown.length) return { kind: "unknown_friends", names: unknown, known: [...new Set(friends.map((f) => f.name))] };
+    if (ambiguous.length) return { kind: "ambiguous_friends", names: ambiguous, options: [...options] };
   }
 
   // The plan's shape: a fixed-time event, or a flexible activity over a window.
