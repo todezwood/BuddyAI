@@ -45,7 +45,7 @@ than spend a week coordinating it in a group chat.
 | `/chat` | Ask Buddy for ideas and plans; answer plan invites |
 | `/calendar` | Your Google Calendar, Buddy plans, and suggested shows in one view |
 | `/friends` | Add friends by Google email, accept requests, see their Friend Cards |
-| `/profile` | Your Friend Card and connected apps (Google, Spotify, Luma) |
+| `/profile` | Your Friend Card and Sources (Google Calendar, Spotify, Luma) |
 
 ## Privacy by design
 
@@ -140,7 +140,7 @@ Claude call fails. Tokens and OAuth codes are never logged.
 Events come in live through the app; nothing is pre-loaded. `data/fixtures/` is used only by
 tests.
 
-All connections (Google, Spotify, Luma) live in **Profile → Connected apps**; `/music` and
+All connections (Google, Spotify, Luma) live in **Profile → Sources**; `/music` and
 `/luma` redirect there.
 
 ### Calendar (`/calendar`)

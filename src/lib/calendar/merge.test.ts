@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GoogleCalendarEvent } from "@/lib/google";
-import type { ConcertMatch } from "@/lib/music/match";
+import type { ArtistEventMatch } from "@/lib/music/match";
 import {
   findLumaLink,
   groupByDay,
@@ -17,7 +17,7 @@ function g(id: string, e: Partial<GoogleCalendarEvent>): GoogleCalendarEvent {
   return { id, summary: `Event ${id}`, start: { dateTime: "2026-12-19T18:00:00-08:00" }, ...e };
 }
 
-function show(id: string, startAt: string, url = `https://ra.co/events/${id}`): ConcertMatch {
+function show(id: string, startAt: string, url = `https://ra.co/events/${id}`): ArtistEventMatch {
   return {
     event: {
       source: "resident_advisor",

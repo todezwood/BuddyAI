@@ -8,7 +8,7 @@ import { getSession } from "@/lib/session";
 import { exchangeSpotifyCode, SpotifyNotAllowlisted } from "@/lib/spotify";
 import { logError } from "@/lib/log";
 
-// Spotify lives under Profile → Connected apps; ?spotify= picks the notice shown there.
+// Spotify lives under Profile → Sources; ?spotify= picks the notice shown there.
 function backToProfile(status: string) {
   return NextResponse.redirect(`${appUrl()}/profile?spotify=${encodeURIComponent(status)}`);
 }

@@ -3,7 +3,7 @@ import type { Db } from "@/lib/db";
 import { fetchMusicTaste, SpotifyNotAllowlisted, SpotifyReconnectNeeded } from "@/lib/spotify";
 import { getUpcomingMusicEvents } from "@/lib/events/store";
 import { MUSIC_WINDOW_DAYS, refreshCityMusicEvents } from "@/lib/events/ingest";
-import { matchConcerts, type ConcertMatch } from "./match";
+import { matchArtistEvents, type ArtistEventMatch } from "./match";
 import type { TasteArtist } from "./taste";
 import { logError } from "@/lib/log";
 import {
@@ -72,12 +72,12 @@ export async function loadMusicTaste(
 }
 
 // Shows in the user's city by artists they listen to, best match first. This is the
-// function the discovery agent's "find shows for my artists" tool should call.
-export async function findShowsForUser(db: Db, userId: string, city: string) {
+// function the discovery agent's "find events by my artists" tool should call.
+export async function findArtistEvents(db: Db, userId: string, city: string) {
   const taste = await getMusicTaste(db, userId);
-  if (!taste?.artists.length) return { matches: [] as ConcertMatch[], sources: [] };
+  if (!taste?.artists.length) return { matches: [] as ArtistEventMatch[], sources: [] };
   const sources = await refreshCityMusicEvents(db, city);
   const now = new Date();
   const events = await getUpcomingMusicEvents(db, now, new Date(now.getTime() + MUSIC_WINDOW_DAYS * DAY));
-  return { matches: matchConcerts(taste.artists, events), sources };
+  return { matches: matchArtistEvents(taste.artists, events), sources };
 }

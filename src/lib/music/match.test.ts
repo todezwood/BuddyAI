@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../../../data/fixtures/ra-sf.json";
-import { normalizeRaListing, type RaListing } from "../events/ra";
+import { normalizeRaEvent, type RaEvent } from "../events/ra";
 import type { MusicEvent } from "../events/types";
-import { lineupCandidates, matchConcerts, normalizeArtistName } from "./match";
+import { lineupCandidates, matchArtistEvents, normalizeArtistName } from "./match";
 import { mergeTaste, type TasteArtist } from "./taste";
 
 function artist(name: string, weight = 1): TasteArtist {
@@ -47,7 +47,7 @@ describe("lineupCandidates", () => {
   });
 });
 
-describe("matchConcerts", () => {
+describe("matchArtistEvents", () => {
   it("finds shows by exact name, including b2b sets, and ranks by taste weight", () => {
     const taste = [artist("Joy Orbison", 2), artist("The Black Keys", 1), artist("Nobody Touring", 3)];
     const events = [
@@ -55,26 +55,26 @@ describe("matchConcerts", () => {
       show("b", ["Ben UFO b2b Joy Orbison"]),
       show("c", ["Some Other Act"]),
     ];
-    const result = matchConcerts(taste, events);
+    const result = matchArtistEvents(taste, events);
     expect(result.map((m) => m.event.externalId)).toEqual(["tm:b", "tm:a"]);
     expect(result[0].matchedArtists.map((a) => a.name)).toEqual(["Joy Orbison"]);
   });
 
   it("never matches on a partial name", () => {
-    const result = matchConcerts([artist("Kim")], [show("a", ["Kim Gordon"]), show("b", ["Mount Kimbie"])]);
+    const result = matchArtistEvents([artist("Kim")], [show("a", ["Kim Gordon"]), show("b", ["Mount Kimbie"])]);
     expect(result).toEqual([]);
   });
 
   it("boosts headliners over openers", () => {
     const taste = [artist("Alpha"), artist("Beta")];
-    const result = matchConcerts(taste, [show("opener", ["Gamma", "Alpha"]), show("headline", ["Beta", "Gamma"])]);
+    const result = matchArtistEvents(taste, [show("opener", ["Gamma", "Alpha"]), show("headline", ["Beta", "Gamma"])]);
     expect(result[0].event.externalId).toBe("tm:headline");
   });
 
   it("matches against the real RA capture", () => {
-    const events = (fixture.listings as RaListing[]).map((l) => normalizeRaListing(l));
+    const events = (fixture.listings as RaEvent[]).map((l) => normalizeRaEvent(l));
     const someone = events[1].lineup[0];
-    const result = matchConcerts([artist(someone.toUpperCase())], events);
+    const result = matchArtistEvents([artist(someone.toUpperCase())], events);
     expect(result.length).toBeGreaterThan(0);
     expect(result[0].event.lineup).toContain(someone);
   });

@@ -19,7 +19,7 @@ const STEPS: { pose: BuddyPose; tint: string; title: string; body: string }[] = 
     pose: "found",
     tint: "bg-friend-sky-tint",
     title: "Buddy finds things you'll love",
-    body: "Shows, dinners and events nearby, matched to your taste and the artists you play on Spotify.",
+    body: "Live music, dinners and events nearby, matched to your taste and the artists you play on Spotify.",
   },
   {
     pose: "thinking",

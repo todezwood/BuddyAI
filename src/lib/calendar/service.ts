@@ -5,7 +5,7 @@ import { GoogleReconnectNeeded, listCalendarEvents } from "@/lib/google";
 import { logError } from "@/lib/log";
 import { SOURCE_NAMES } from "@/lib/events/types";
 import { MUSIC_WINDOW_DAYS } from "@/lib/events/ingest";
-import { findShowsForUser } from "@/lib/music/service";
+import { findArtistEvents } from "@/lib/music/service";
 import { getSpotifyConnection } from "@/lib/music/store";
 import { DEFAULT_TZ, monthGrid, utcWindow } from "./dates";
 import { mergeCalendar, toEvidenceFromGoogle, toItemsFromGoogle, toItemsFromPlans, toItemsFromShows, type CalendarItem } from "./merge";
@@ -53,7 +53,7 @@ export async function getCalendarMonth(
   const [google, plans, shows] = await Promise.allSettled([
     refreshToken ? listCalendarEvents(refreshToken, timeMin, timeMax) : Promise.resolve(null),
     getScheduledPlans(db, userId, timeMin, timeMax),
-    suggestions && spotify && showsVisible ? findShowsForUser(db, userId, city) : Promise.resolve(null),
+    suggestions && spotify && showsVisible ? findArtistEvents(db, userId, city) : Promise.resolve(null),
   ]);
 
   const warnings: CalendarWarning[] = [];

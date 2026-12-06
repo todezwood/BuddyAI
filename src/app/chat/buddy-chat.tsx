@@ -24,7 +24,7 @@ function withPicker(items: ChatItem[], picker: PickerView): ChatItem[] {
   return [...older, { kind: "picker", picker }];
 }
 
-const SUGGESTIONS = ["What's fun this weekend?", "Any shows I'd like coming up?", "Find me a good food event"];
+const SUGGESTIONS = ["What's fun this weekend?", "Any live music I'd like coming up?", "Find me a good food event"];
 
 export function BuddyChat({
   initialItems,

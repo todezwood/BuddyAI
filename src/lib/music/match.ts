@@ -26,7 +26,7 @@ export function lineupCandidates(entry: string): string[] {
   return [...new Set([entry, ...parts])];
 }
 
-export type ConcertMatch = {
+export type ArtistEventMatch = {
   event: MusicEvent;
   matchedArtists: TasteArtist[];
   score: number;
@@ -34,14 +34,14 @@ export type ConcertMatch = {
 
 // Exact matches on normalized names only: a wrong pitch ("you love X!" when it's a
 // different X) is worse than a missed show.
-export function matchConcerts(taste: TasteArtist[], events: MusicEvent[]): ConcertMatch[] {
+export function matchArtistEvents(taste: TasteArtist[], events: MusicEvent[]): ArtistEventMatch[] {
   const byName = new Map<string, TasteArtist>();
   for (const artist of taste) {
     const key = normalizeArtistName(artist.name);
     if (key.length >= 2 && !byName.has(key)) byName.set(key, artist);
   }
 
-  const matches: ConcertMatch[] = [];
+  const matches: ArtistEventMatch[] = [];
   for (const event of events) {
     const found = new Map<string, TasteArtist>();
     let headliner = false;

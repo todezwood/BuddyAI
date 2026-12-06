@@ -1,5 +1,5 @@
 import type { GoogleCalendarEvent } from "@/lib/google";
-import type { ConcertMatch } from "@/lib/music/match";
+import type { ArtistEventMatch } from "@/lib/music/match";
 import { addDays, daysBetween, localDayKey } from "./dates";
 
 // One entry on the Calendar tab. Multi-day events appear once per day they cover.
@@ -155,7 +155,7 @@ export function toItemsFromPlans(plans: PlanRow[], timeZone: string, range?: Day
 }
 
 export function toItemsFromShows(
-  matches: ConcertMatch[],
+  matches: ArtistEventMatch[],
   timeZone: string,
   sourceNames: Record<string, string> = {},
 ): Internal[] {

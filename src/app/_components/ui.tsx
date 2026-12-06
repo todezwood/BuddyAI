@@ -10,9 +10,9 @@ const STATUS_TEXT: Record<Exclude<AppStatus, "info">, string> = {
   reconnect: "Needs reconnect",
 };
 
-// One row in Profile → Connected apps. `children` holds the row's actions; `extra` renders
+// One row in Profile → Sources. `children` holds the row's actions; `extra` renders
 // full-width under the row (e.g. Spotify's artists).
-export function AppRow({
+export function SourceRow({
   name,
   detail,
   status,
