@@ -3,13 +3,13 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getOnboardingStage } from "@/lib/profile/store";
+import { BuddyAvatar } from "@/app/_components/buddy-avatar";
 
 export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-10 px-4 py-16">
       <header className="flex flex-col gap-4">
-        {/* eslint-disable-next-line @next/next/no-img-element -- static brand SVG, nothing to optimize */}
-        <img src="/buddy-mark.svg" alt="Buddy" width={64} height={64} className="animate-blob-breathe" />
+        <BuddyAvatar size={64} label="Buddy" className="animate-blob-breathe" />
         <h1 className="font-display-soft text-4xl leading-[1.05] font-semibold text-balance sm:text-5xl">
           Plans with friends, minus the group chat.
         </h1>
@@ -19,7 +19,7 @@ export default function Home() {
         </p>
       </header>
 
-      <Suspense fallback={<p className="text-neutral-500">Loading…</p>}>
+      <Suspense fallback={<p className="text-ink-muted">Loading…</p>}>
         <Entry />
       </Suspense>
     </main>

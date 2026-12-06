@@ -17,5 +17,5 @@ export const primaryButton =
   "w-fit rounded-full px-5 py-2 bg-accent font-semibold text-on-accent transition hover:bg-accent-hover active:scale-[0.97]";
 
 export function Loading({ text = "Loading…" }: { text?: string }) {
-  return <p className="text-neutral-500">{text}</p>;
+  return <p className="text-ink-muted">{text}</p>;
 }

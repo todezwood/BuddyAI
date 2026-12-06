@@ -18,7 +18,7 @@ export function AddFriendForm() {
           type="email"
           required
           placeholder="Their Google email"
-          className="flex-1 rounded-full border border-neutral-300 bg-transparent px-4 py-2.5 outline-none focus:border-neutral-900 dark:border-neutral-700 dark:focus:border-white"
+          className="flex-1 rounded-full border border-line-strong bg-surface px-4 py-2.5 outline-none focus:border-accent-deep"
         />
         <button
           disabled={pending}
@@ -28,7 +28,7 @@ export function AddFriendForm() {
         </button>
       </div>
       {state.message ? (
-        <p className={`text-sm ${state.ok ? "text-green-700 dark:text-green-400" : "text-red-600"}`}>
+        <p className={`text-sm ${state.ok ? "text-success" : "text-danger"}`}>
           {state.message}
         </p>
       ) : null}

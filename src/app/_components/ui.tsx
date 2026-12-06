@@ -1,5 +1,5 @@
 export function Notice({ text }: { text: string }) {
-  return <p className="rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900">{text}</p>;
+  return <p className="rounded-card bg-sunken p-4 text-sm">{text}</p>;
 }
 
 export type AppStatus = "connected" | "off" | "reconnect" | "info";
@@ -30,17 +30,17 @@ export function AppRow({
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="font-medium">{name}</p>
-          <p className="text-sm text-neutral-500">{detail}</p>
+          <p className="text-sm text-ink-muted">{detail}</p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {status === "info" ? null : (
             <span
               className={`text-sm ${
                 status === "connected"
-                  ? "text-green-700 dark:text-green-400"
+                  ? "text-success"
                   : status === "reconnect"
-                    ? "text-amber-700 dark:text-amber-400"
-                    : "text-neutral-500"
+                    ? "text-warning"
+                    : "text-ink-muted"
               }`}
             >
               {STATUS_TEXT[status]}

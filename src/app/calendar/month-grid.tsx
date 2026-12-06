@@ -24,36 +24,36 @@ export function MonthGrid({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-lg font-medium">{formatMonthKey(month)}</h2>
+        <h2 className="text-lg font-semibold">{formatMonthKey(month)}</h2>
         <nav className="flex items-center gap-1 text-sm">
           <Link
             href={calendarHref({ month: addMonths(month, -1), suggestions })}
             aria-label="Previous month"
-            className="rounded-full px-3 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+            className="rounded-full px-3 py-1 hover:bg-sunken"
           >
             ‹
           </Link>
           <Link
             href={calendarHref({ suggestions })}
-            className="rounded-full px-3 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+            className="rounded-full px-3 py-1 hover:bg-sunken"
           >
             Today
           </Link>
           <Link
             href={calendarHref({ month: addMonths(month, 1), suggestions })}
             aria-label="Next month"
-            className="rounded-full px-3 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-900"
+            className="rounded-full px-3 py-1 hover:bg-sunken"
           >
             ›
           </Link>
         </nav>
       </div>
 
-      <div className="grid grid-cols-7 overflow-hidden rounded-2xl border border-neutral-200 dark:border-neutral-800">
+      <div className="grid grid-cols-7 overflow-hidden rounded-card border border-line bg-surface">
         {WEEKDAYS.map((name) => (
           <div
             key={name}
-            className="border-b border-neutral-200 py-2 text-center text-xs font-medium text-neutral-500 dark:border-neutral-800"
+            className="border-b border-line py-2 text-center text-xs font-medium text-ink-muted"
           >
             {name}
           </div>
@@ -70,9 +70,9 @@ export function MonthGrid({
               href={calendarHref({ month: monthOf(day), day, suggestions })}
               aria-current={isSelected ? "date" : undefined}
               aria-label={`${day}${items.length ? `, ${items.length} item${items.length > 1 ? "s" : ""}` : ""}`}
-              className={`flex min-h-16 flex-col gap-1 border-b border-r border-neutral-100 p-1 sm:min-h-24 [&:nth-child(7n)]:border-r-0 dark:border-neutral-900 ${
-                isSelected ? "bg-neutral-100 dark:bg-neutral-900" : "hover:bg-neutral-50 dark:hover:bg-neutral-900/60"
-              } ${inMonth ? "" : "text-neutral-400 dark:text-neutral-600"}`}
+              className={`flex min-h-16 flex-col gap-1 border-b border-r border-line p-1 sm:min-h-24 [&:nth-child(7n)]:border-r-0 ${
+                isSelected ? "bg-sunken" : "hover:bg-sunken"
+              } ${inMonth ? "" : "text-ink-soft"}`}
             >
               <span
                 className={`flex h-6 w-6 items-center justify-center self-center rounded-full text-xs sm:self-start ${
@@ -95,7 +95,7 @@ export function MonthGrid({
                   </span>
                 ))}
                 {items.length > 2 ? (
-                  <span className="px-1 text-[11px] leading-4 text-neutral-500">+{items.length - 2} more</span>
+                  <span className="px-1 text-[11px] leading-4 text-ink-muted">+{items.length - 2} more</span>
                 ) : null}
               </span>
             </Link>

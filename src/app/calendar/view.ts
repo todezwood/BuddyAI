@@ -15,9 +15,9 @@ export function calendarHref({ month, day, suggestions }: Partial<CalendarState>
 export const KIND_STYLES: Record<CalendarItem["kind"], { dot: string; chip: string; card: string; label: string }> = {
   google: {
     label: "Google Calendar",
-    dot: "bg-neutral-500 dark:bg-neutral-400",
-    chip: "bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100",
-    card: "border border-neutral-200 dark:border-neutral-800",
+    dot: "bg-ink-muted",
+    chip: "bg-sunken text-ink",
+    card: "border border-line bg-surface",
   },
   plan: {
     label: "Buddy plan",
