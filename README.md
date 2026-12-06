@@ -1,10 +1,53 @@
-# Buddy
+<p align="center">
+  <img src="brand/assets/buddy-lockup.svg" alt="Buddy" width="260">
+</p>
 
-Your social agent. It learns what you like, finds events you'd love, checks with your
-friends' agents, finds a time that works for everyone, and puts it on the calendar.
-You always make the final call on buying tickets.
+<p align="center"><strong>Plans with friends, minus the group chat.</strong></p>
 
-## How it works
+Buddy is a social planner where everyone gets their own AI agent, their **Buddy**. Your Buddy
+learns what you like, finds things you'd love to do, and checks with your friends' Buddies to
+see who's interested and when everyone is free. When the agents agree, you get one simple
+question: are you in? You always make the final call, and buying tickets is always up to you.
+
+Buddy is a hackathon project built for Gen Z and Millennial friend groups who'd rather go out
+than spend a week coordinating it in a group chat.
+
+## What it does
+
+- **Learns your taste.** A short chat during onboarding builds your profile: music, food,
+  nights out, budget, dislikes. No forms.
+- **Finds things to do.** Ask in chat ("something fun Friday with Ana and Leo?") and Buddy
+  searches Luma events and shows by the artists you play on Spotify (Resident Advisor and
+  Ticketmaster). A daily scout can also suggest one strong fit on its own.
+- **Talks to your friends' Buddies.** Each friend's Buddy privately decides whether the plan
+  suits them and which times work, using only their own profile and calendar.
+- **Finds a time.** Buddies compare free and busy times only, never what's on anyone's calendar.
+- **Puts it on the calendar.** Everyone who says yes gets a Google Calendar invite, and the
+  plan shows up in Buddy's Calendar tab.
+
+## A plan, start to finish
+
+1. You ask your Buddy for a plan, or its daily scout finds a great match.
+2. Buddy picks candidate times and sends the idea to each friend's Buddy.
+3. Each friend's Buddy checks the idea against their private profile and calendar, then answers
+   with interested or not, plus which times work. Nobody else sees these answers.
+4. If enough people are in, Buddy proposes the best time. Each person sees a notice in chat and
+   answers **Count me in**, **Not this time**, or **Another time**.
+5. Buddy adds the event to the organizer's Google Calendar and invites everyone who said yes. If
+   it doesn't work out, the plan ends quietly and never says who couldn't make it.
+
+## Screens
+
+| Screen | What you do there |
+|---|---|
+| `/` | Landing page: what Buddy is, how it works, sign in with Google |
+| `/onboarding` | Chat with Buddy about your taste, then review and approve your Friend Card |
+| `/chat` | Ask Buddy for ideas and plans; answer plan invites |
+| `/calendar` | Your Google Calendar, Buddy plans, and suggested shows in one view |
+| `/friends` | Add friends by Google email, accept requests, see their Friend Cards |
+| `/profile` | Your Friend Card and connected apps (Google, Spotify, Luma) |
+
+## Privacy by design
 
 - **Full Profile (private):** your detailed taste (music, food, travel, budget, dislikes).
   Only your own agent can read it.
@@ -13,6 +56,12 @@ You always make the final call on buying tickets.
 - **Two-stage invite filter:** the sender's agent checks the friend's card, then the
   friend's agent screens the invite privately against their own Full Profile before asking.
 - **Scheduling:** agents exchange Google Calendar free/busy blocks only, never event details.
+
+## Design
+
+Buddy's look and voice live in [`brand/`](brand/README.md): a cream and coral theme, the Buddy
+mascot, Figtree and Fraunces type, and writing rules. Start with
+[`brand/GUIDELINES.md`](brand/GUIDELINES.md) and [`brand/VOICE.md`](brand/VOICE.md).
 
 ## Stack
 
