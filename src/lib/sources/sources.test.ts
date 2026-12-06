@@ -124,6 +124,23 @@ describe("find_listings parity with the original tools", () => {
     expect(luma.search).not.toHaveBeenCalled();
   });
 
+  it("keeps artist events inside the dates asked for", async () => {
+    const { db, user } = await setup();
+    music.taste.mockResolvedValue({ status: "ok", taste: { artists: [{ name: "Charlotte de Witte" }] } });
+    const later = { ...raShow, externalId: "ra:1000", startAt: "2026-12-20T06:00:00.000Z" };
+    music.artistEvents.mockResolvedValue({
+      matches: [later, raShow].map((event) => ({ event, matchedArtists: [{ name: "Charlotte de Witte" }] })),
+      sources: [{ source: "resident_advisor", status: "cached" }],
+    });
+
+    const all = parsed((await runTool(db, user, "find_listings", { by_my_artists: true })).content);
+    expect(all.listings.map((l: { id: string }) => l.id)).toEqual(["ra:1000", "ra:999"]);
+    const weekend = parsed(
+      (await runTool(db, user, "find_listings", { by_my_artists: true, after: "2026-12-11T00:00:00-08:00", before: "2026-12-14T23:59:00-08:00" })).content,
+    );
+    expect(weekend.listings.map((l: { id: string }) => l.id)).toEqual(["ra:999"]);
+  });
+
   it("passes on 'not connected' the way the old tools did, without failing", async () => {
     const { db, user } = await setup();
     luma.search.mockRejectedValue(new LumaNotConnected());
@@ -249,8 +266,13 @@ describe("coverage", () => {
 });
 
 describe("SOURCES_V2 flag", () => {
-  afterEach(() => {
+  const original = process.env.SOURCES_V2;
+  beforeEach(() => {
     delete process.env.SOURCES_V2;
+  });
+  afterEach(() => {
+    if (original === undefined) delete process.env.SOURCES_V2;
+    else process.env.SOURCES_V2 = original;
   });
 
   it("sends exactly today's tools when off", () => {

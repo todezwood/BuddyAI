@@ -1,8 +1,8 @@
 import { coverageMatrix, coverageSummary, interestCoverage } from "../src/lib/sources/coverage";
 
 // `npm run coverage [city]`: which interest categories Buddy can find things for, and by which
-// Sources. With DATABASE_URL set it also reports the share of users' stated interests that are
-// covered (read-only). Without it, it never opens a database: a local PGlite may be in use by
+// Sources. With DATABASE_URL set it also reports the share of saved interests that city's Sources
+// cover (read-only; every profile is scored against that one city, not its own). Without it, it never opens a database: a local PGlite may be in use by
 // `npm run dev`, which must stay its only owner.
 async function main() {
   const city = process.argv[2] ?? "San Francisco, CA";
@@ -29,7 +29,7 @@ async function main() {
   console.log(
     share === null
       ? "No interests saved yet."
-      : `Users' interests covered: ${Math.round(share * 100)}% (${profiles.length} profiles, weighted by level).`,
+      : `Saved interests ${city}'s Sources cover: ${Math.round(share * 100)}% (all ${profiles.length} profiles scored against ${city}, weighted by level).`,
   );
 }
 

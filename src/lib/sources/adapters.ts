@@ -116,7 +116,7 @@ export const musicAdapter: DiscoveryAdapter = {
   id: "music",
   sources: MUSIC_SOURCES,
   async run(query, { db, user, now = new Date() }) {
-    if (query.byMyArtists) return artistEvents(db, user);
+    if (query.byMyArtists) return artistEvents(db, user, query);
     if (!query.query) return { listings: [], reports: [] };
 
     // The events table has no city column: RA and Ticketmaster rows are whatever was pulled for
@@ -145,7 +145,7 @@ export const musicAdapter: DiscoveryAdapter = {
   },
 };
 
-async function artistEvents(db: Db, user: ChatUser): Promise<AdapterResult> {
+async function artistEvents(db: Db, user: ChatUser, query: FindQuery): Promise<AdapterResult> {
   // Refreshes the artist list from Spotify when it's missing or a day old.
   const taste = await loadMusicTaste(db, user.id);
   const spotify = (status: SourceReport["status"], note: string): AdapterResult => ({
@@ -160,8 +160,16 @@ async function artistEvents(db: Db, user: ChatUser): Promise<AdapterResult> {
   if (!taste.taste.artists.length) return spotify("ready", "The user's Spotify has no top or followed artists yet.");
 
   const { matches, sources } = await findArtistEvents(db, user.id, user.city);
+  // findArtistEvents looks 45 days ahead; keep only what's inside the dates asked for, before
+  // the cap, so later matches can't crowd out ones in the window.
+  const from = query.after ? new Date(query.after).getTime() : -Infinity;
+  const to = query.before ? new Date(query.before).getTime() : Infinity;
   return {
     listings: matches
+      .filter(({ event }) => {
+        const start = new Date(event.startAt).getTime();
+        return start >= from && start <= to;
+      })
       .slice(0, PER_SOURCE)
       .map(({ event, matchedArtists }) => summarize(event, { artists: matchedArtists.map((a) => a.name) })),
     reports: [{ source: "spotify", status: "ready" }, ...outcomeReports(sources, user.city)],
