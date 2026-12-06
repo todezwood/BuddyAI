@@ -222,7 +222,7 @@ function existingPlan(view: PlanView): ExistingPlan {
 //            only for the people it shows them, so an invite they haven't been shown stays hidden.
 //   askedSeen:   everyone asked in a finished plan the organizer started and could see. Reported
 //                only as "already asked": how they answered stays private.
-//   askedHidden: noes in a finished daily-scout plan the organizer never saw.
+//   askedHidden: everyone asked in a finished daily-scout plan the organizer never saw.
 async function plansForEvent(db: Db, organizerId: string, eventId: string) {
   const mine = await db
     .select({ plan: schema.plans, role: schema.planParticipants.role, humanStatus: schema.planParticipants.humanStatus })
@@ -245,10 +245,10 @@ async function plansForEvent(db: Db, organizerId: string, eventId: string) {
         if (live) hold(r.userId, plan.id);
         // Once it's over, everyone it asked counts as asked, however they answered (or didn't):
         // a no and a timeout must look the same. A daily-scout plan the organizer never saw
-        // holds back only its noes, and only from the agent's own picks (the friend never heard
-        // of it either, so asking them by name is a first ask).
+        // holds them back only from the agent's own picks (the friend never heard of it either,
+        // so asking them by name is a first ask).
         else if (plan.origin === "chat" || plan.finalStart !== null) askedSeen.add(r.userId);
-        else if (r.humanStatus === "declined" || r.interested === false) askedHidden.add(r.userId);
+        else askedHidden.add(r.userId);
       }
       if (live) views.set(plan.id, await getPlanView(db, plan.id, organizerId));
     } else if (live && humanStatus !== "declined") {

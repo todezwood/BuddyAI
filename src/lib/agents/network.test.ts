@@ -576,6 +576,32 @@ describe("agent network: truthful starts", () => {
     expect(await again("Sam")).toEqual({ kind: "nobody_fits", reasons: ["asked_before"], names: ["Sam"] });
   });
 
+  it("treats a quiet scout ask the same whether the friend said no or never answered", async () => {
+    for (const outcome of ["no", "timeout"] as const) {
+      const { db, alex, jordan } = await network({ cards: { sam: card({ notInto: ["EDM"] }) } });
+      await addConcert(db);
+      const { decider } = fakeDecider({ screen: () => ({ interested: false, declineReason: "not_interested", slots: [] }) });
+      const { deps } = makeDeps({ decider, now: NOW });
+      const scouted = await startPlan(db, deps, { organizerId: alex, origin: "scout", eventRef: "tm:calvin" });
+      const planId = (scouted as { planId: string }).planId;
+      const { bid, bidFailed } = await import("./participant");
+      if (outcome === "no") await bid(db, deps, planId, jordan, 1);
+      else await bidFailed(db, planId, jordan, 1);
+      await settle(db, deps);
+      // Buddy picking: held back either way, with the same reasons.
+      expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" })).toEqual({
+        kind: "nobody_fits",
+        reasons: ["asked_before", "cards_rule_out"],
+        names: [],
+      });
+      // Named: Jordan never heard of the scout's plan, so this is a first ask.
+      expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"] })).toMatchObject({
+        kind: "started",
+        inviting: ["Jordan"],
+      });
+    }
+  });
+
   it("keeps the earlier reasons when the agent passes on the rest", async () => {
     const { db, alex } = await network({ cards: { sam: card({ notInto: ["EDM"] }) } });
     await addConcert(db);
