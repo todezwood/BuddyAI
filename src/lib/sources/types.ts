@@ -71,6 +71,8 @@ export type SourceReport = {
   status: SourceStatus | "no_results";
   // What Buddy should tell the user, when there's something to tell.
   note?: string;
+  // The place the Source searched, when it resolved one (Luma does).
+  location?: string;
 };
 
 export type AdapterResult = { listings: ListingSummary[]; reports: SourceReport[] };

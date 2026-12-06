@@ -30,6 +30,7 @@ const { upsertEvents } = await import("@/lib/events/store");
 const { chatTools, runTool, TOOLS } = await import("@/lib/chat/tools");
 const { shownEventIds } = await import("@/lib/chat/history");
 const { findListings, MAX_LISTINGS } = await import("./find");
+const { SYSTEM_PROMPT, systemPrompt } = await import("@/lib/chat/engine");
 const { coverageMatrix, coverageSummary, interestCoverage } = await import("./coverage");
 
 const lumaEvents: LumaEvent[] = [
@@ -150,6 +151,39 @@ describe("findListings", () => {
     expect(result.reports).toContainEqual(expect.objectContaining({ source: "luma", status: "needs_connection" }));
   });
 
+  it("never returns cached Bay Area events for a city RA and Ticketmaster don't cover", async () => {
+    const { db, user } = await setup();
+    await upsertEvents(db, [raShow]);
+    luma.search.mockResolvedValue({ resolvedLocation: "New York, NY", events: [] });
+
+    const result = await findListings({ db, user, now: new Date("2026-12-06T00:00:00Z") }, { query: "techno", location: "New York" });
+    expect(result.listings).toEqual([]);
+    expect(ingest.refresh).not.toHaveBeenCalled();
+    expect(result.reports).toContainEqual({ source: "resident_advisor", status: "unsupported_city" });
+  });
+
+  it("pulls RA under the user's own city, whatever spelling the model passes", async () => {
+    const { db, user } = await setup();
+    luma.search.mockResolvedValue({ resolvedLocation: "Oakland, CA", events: [] });
+    await findListings({ db, user, now: new Date("2026-12-06T00:00:00Z") }, { query: "techno", location: "oakland" });
+    expect(ingest.refresh).toHaveBeenCalledTimes(1);
+    expect(ingest.refresh).toHaveBeenCalledWith(db, user.city);
+  });
+
+  it("keeps the place Luma resolved, and hides statuses the user can't act on", async () => {
+    const { db, user } = await setup();
+    luma.search.mockResolvedValue({ resolvedLocation: "San Francisco, CA", events: lumaEvents });
+    ingest.refresh.mockResolvedValue([
+      { source: "resident_advisor", status: "cached" },
+      { source: "ticketmaster", status: "not_configured" },
+    ]);
+    const found = parsed((await runTool(db, user, "find_listings", { query: "techno" })).content);
+    expect(found.sources).toEqual([
+      { source: "Luma", status: "ready", location: "San Francisco, CA" },
+      { source: "Resident Advisor", status: "ready" },
+    ]);
+  });
+
   it("keeps answering when one source throws and another hangs", async () => {
     const { db, user } = await setup();
     const listing = (id: string) => ({ id, source: "x", title: id, when: "Sat", where: null, price: null });
@@ -234,6 +268,19 @@ describe("SOURCES_V2 flag", () => {
     const others = (list: { name: string }[]) =>
       list.map((t) => t.name).filter((n) => !["search_luma_events", "find_music_shows", "show_event_cards", "find_listings", "show_listing_cards"].includes(n));
     expect(others(chatTools())).toEqual(others(TOOLS));
+  });
+
+  it("keeps the system prompt byte-for-byte when off and names the new tools when on", () => {
+    expect(systemPrompt()).toBe(SYSTEM_PROMPT);
+    process.env.SOURCES_V2 = "1";
+    const prompt = systemPrompt();
+    expect(prompt).toContain("find_listings");
+    expect(prompt).toContain("show_listing_cards");
+    expect(prompt).not.toMatch(/search_luma_events|find_music_shows|show_event_cards/);
+    const tools = chatTools().map((t) => t.name);
+    for (const name of prompt.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) {
+      if (name.includes("_") && /^(find|show|get|make|send|respond|check|search)_/.test(name)) expect(tools).toContain(name);
+    }
   });
 
   it("shows cards from either card tool in the history", () => {

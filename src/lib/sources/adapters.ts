@@ -9,7 +9,7 @@ import { LumaNotConnected, searchLumaEvents } from "@/lib/luma/mcp";
 import { LumaReconnectNeeded } from "@/lib/luma/oauth";
 import { findArtistEvents, loadMusicTaste } from "@/lib/music/service";
 import type { ChatUser } from "@/lib/chat/context";
-import { getSource } from "./registry";
+import { coversCity, getSource } from "./registry";
 import type { AdapterResult, CategoryCoverage, FindQuery, ListingSummary, SourceReport } from "./types";
 
 // How each discovery Source is searched. Adapters only wrap code that already works (the same
@@ -64,7 +64,7 @@ export const lumaAdapter: DiscoveryAdapter = {
       const guests = new Map(found.events.map((e) => [`luma:${e.api_id}`, e.guest_count ?? null]));
       return {
         listings: events.map((e) => summarize(e, { going: guests.get(e.externalId) ?? undefined })),
-        reports: [{ source: "luma", status: events.length ? "ready" : "no_results" }],
+        reports: [{ source: "luma", status: events.length ? "ready" : "no_results", location: found.resolvedLocation ?? undefined }],
       };
     } catch (error) {
       if (error instanceof LumaNotConnected) {
@@ -103,15 +103,34 @@ function score(e: MusicEvent, words: string[]) {
 // Resident Advisor and Ticketmaster: both are pulled once a day per city into the events table
 // (events/ingest.ts), then searched there. With byMyArtists it does exactly what the original
 // find_music_shows tool did: match the user's Spotify artists.
+const MUSIC_SOURCES = ["resident_advisor", "ticketmaster"];
+
+function coveredBy(city: string) {
+  return MUSIC_SOURCES.some((id) => {
+    const source = getSource(id);
+    return source !== null && coversCity(source, city);
+  });
+}
+
 export const musicAdapter: DiscoveryAdapter = {
   id: "music",
-  sources: ["resident_advisor", "ticketmaster"],
+  sources: MUSIC_SOURCES,
   async run(query, { db, user, now = new Date() }) {
-    const city = query.location ?? user.city;
     if (query.byMyArtists) return artistEvents(db, user);
     if (!query.query) return { listings: [], reports: [] };
 
-    const outcomes = await refreshCityMusicEvents(db, city);
+    // The events table has no city column: RA and Ticketmaster rows are whatever was pulled for
+    // the cities they cover (the Bay Area today). So a city neither covers gets nothing, never
+    // the cached Bay Area events.
+    const city = query.location ?? user.city;
+    if (!coveredBy(city)) {
+      return { listings: [], reports: MUSIC_SOURCES.map((source): SourceReport => ({ source, status: "unsupported_city" })) };
+    }
+    // Pull under the user's own city string when it's covered, the key every other caller (the
+    // scout, the calendar, artist matching) uses, so a differently spelled location from the
+    // model can't start a second daily pull from RA.
+    const pullCity = coveredBy(user.city) ? user.city : city;
+    const outcomes = await refreshCityMusicEvents(db, pullCity);
     const from = query.after ? new Date(query.after) : now;
     const windowEnd = new Date(now.getTime() + MUSIC_WINDOW_DAYS * DAY);
     const to = query.before ? new Date(Math.min(new Date(query.before).getTime(), windowEnd.getTime())) : windowEnd;

@@ -8,6 +8,7 @@ import { claude, claudeRequestOptions, fallbackParams, MODEL } from "@/lib/claud
 import type { Db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
 import { buildTurnContext, type ChatMode, type ChatUser } from "./context";
+import { sourcesV2Enabled } from "@/lib/sources/chat-tool";
 import { chatTools, runTool, toolStatus } from "./tools";
 import { userTexts } from "./history";
 import type { ChatFrame } from "./types";
@@ -39,6 +40,16 @@ Friends:
 Privacy: the Full Profile is private to you and this user. You have no access to anyone else's Full Profile.
 
 Style: warm, casual and brief, like a friend who knows the city. Plain text only: the chat doesn't render markdown, so no asterisks, bullet lists, headings or links (cards carry the links).`;
+
+// With SOURCES_V2 on, the prompt names the tools Buddy actually has (src/lib/sources). Off, it's
+// SYSTEM_PROMPT exactly, so production is unchanged until the flag is set.
+export function systemPrompt() {
+  if (!sourcesV2Enabled()) return SYSTEM_PROMPT;
+  return SYSTEM_PROMPT.replace("Pass after/before to search_luma_events", "Pass after/before to find_listings").replace(
+    "Show your picks with show_event_cards",
+    "Show your picks with show_listing_cards",
+  );
+}
 
 const MAX_STEPS = 8;
 
@@ -164,7 +175,7 @@ async function runStep(history: BetaMessageParam[], turns: BetaMessageParam[], e
     // make_plan_with_friends several times in a row.
     output_config: { effort: "medium" },
     cache_control: { type: "ephemeral" },
-    system: SYSTEM_PROMPT,
+    system: systemPrompt(),
     tools: chatTools(),
     messages: [...history, ...turns],
   }, claudeRequestOptions());

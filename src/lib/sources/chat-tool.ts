@@ -92,7 +92,11 @@ export async function runFindTool(db: Db, user: ChatUser, input: unknown): Promi
       byMyArtists: q.by_my_artists,
     },
   );
-  const sources = result.reports.map((r) => ({ source: sourceName(r.source), status: r.status, note: r.note }));
+  // Statuses the user can't act on (no API key yet, a city a source doesn't cover) are left out
+  // unless they carry a note, so Buddy doesn't mention them on every search.
+  const sources = result.reports
+    .filter((r) => r.note || (r.status !== "not_configured" && r.status !== "unsupported_city"))
+    .map((r) => ({ source: sourceName(r.source), status: r.status, note: r.note, location: r.location }));
   return {
     content: JSON.stringify({
       listings: result.listings.map((l) => ({ ...l, source: sourceName(l.source) })),

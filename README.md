@@ -89,6 +89,7 @@ renders on several threads, which is why it goes through the server.
 | `npm run typecheck` | Generates Next route types, then `tsc --noEmit` |
 | `npm run db:generate` | Create a migration after editing `src/lib/db/schema.ts` |
 | `npm run db:migrate` | Apply migrations (runs automatically before `dev` and `start`) |
+| `npm run coverage [city]` | Which interest categories Buddy can find things for, by Source. With `DATABASE_URL` set, also the share of users' interests covered (read-only) |
 
 ## Deploy on Replit
 
@@ -142,6 +143,19 @@ tests.
 
 All connections (Google, Spotify, Luma) live in **Profile → Sources**; `/music` and
 `/luma` redirect there.
+
+### Sources and `find_listings` (`SOURCES_V2`)
+
+Every outside service is a **Source** in `src/lib/sources/registry.ts`, with a role (discovery,
+taste or calendar) and the interest categories it covers. With the secret `SOURCES_V2=1`, Buddy's
+separate Luma and music tools give way to one `find_listings` tool that searches every Source
+covering the request, each with its own timeout, so one failing Source never sinks the rest.
+Without it, chat runs exactly as before.
+
+- **Turn on:** add the Secret `SOURCES_V2` = `1`, then Republish. No migration, no chat reset:
+  old chats that used the earlier tool names keep working.
+- **Roll back:** delete the Secret, then Republish.
+- **New Sources** get an adapter in `src/lib/sources/adapters.ts`; the tool list never changes.
 
 ### Calendar (`/calendar`)
 
