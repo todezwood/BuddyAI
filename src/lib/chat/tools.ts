@@ -219,10 +219,6 @@ async function showCards(db: Db, input: unknown): Promise<ToolOutcome> {
   const cards = await getEventCards(db, ids);
   const missing = ids.filter((id) => !cards.some((c) => c.id === id));
   if (!cards.length) return { content: `No events with ids ${missing.join(", ")}. Use ids from search results.`, isError: true };
-  return {
-    content: missing.length
-      ? `Showed ${cards.length} card(s). Unknown ids skipped: ${missing.join(", ")}.`
-      : `Showed ${cards.length} card(s).`,
-    cards,
-  };
+  // history.ts reads `shown` back on reload, so only these ids ever appear as cards.
+  return { content: JSON.stringify({ shown: cards.map((c) => c.id), skipped: missing }), cards };
 }

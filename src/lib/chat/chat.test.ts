@@ -7,6 +7,7 @@ import type { FriendCard, FullProfile } from "@/lib/profile/schemas";
 import { approveCard, saveDraftCard, saveFullProfile } from "@/lib/profile/store";
 import { buildTurnContext } from "./context";
 import { shownEventIds, visibleItems } from "./history";
+import { deleteSpotifyData } from "@/lib/music/store";
 import { appendChatTurns, getChatHistory } from "./store";
 import { runTool } from "./tools";
 
@@ -165,10 +166,13 @@ describe("visible history", () => {
         role: "assistant",
         content: [
           { type: "thinking", thinking: "", signature: "sig" },
-          { type: "tool_use", id: "t1", name: "show_event_cards", input: { event_ids: ["luma:evt-1"] } },
+          { type: "tool_use", id: "t1", name: "show_event_cards", input: { event_ids: ["luma:evt-1", "luma:skipped"] } },
         ],
       },
-      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "Showed 1 card(s)." }] },
+      {
+        role: "user",
+        content: [{ type: "tool_result", tool_use_id: "t1", content: JSON.stringify({ shown: ["luma:evt-1"], skipped: [] }) }],
+      },
       { role: "assistant", content: [{ type: "text", text: "This one's right up your alley." }] },
     ];
     const eventCard = {
@@ -203,5 +207,16 @@ describe("visible history", () => {
     ];
     expect(shownEventIds(messages)).toEqual([]);
     expect(visibleItems(messages, new Map())).toEqual([{ kind: "user", text: "show me" }]);
+  });
+});
+
+describe("Spotify disconnect on a rejected token", () => {
+  it("keeps a connection that another lookup already refreshed", async () => {
+    const { db, user } = await setup();
+    await db.insert(schema.spotifyConnections).values({ userId: user.id, spotifyUserId: "s1", refreshToken: "new" });
+    expect(await deleteSpotifyData(db, user.id, { onlyIfRefreshToken: "old" })).toBe(false);
+    expect(await db.select().from(schema.spotifyConnections)).toHaveLength(1);
+    expect(await deleteSpotifyData(db, user.id, { onlyIfRefreshToken: "new" })).toBe(true);
+    expect(await db.select().from(schema.spotifyConnections)).toHaveLength(0);
   });
 });

@@ -22,7 +22,11 @@ export type TasteState =
   | { status: "ok"; taste: { artists: TasteArtist[]; fetchedAt: Date } };
 
 // Returns the user's Spotify artists, re-reading Spotify at most once a day.
-export async function loadMusicTaste(db: Db, userId: string, { force = false } = {}): Promise<TasteState> {
+export async function loadMusicTaste(
+  db: Db,
+  userId: string,
+  { force = false, retried = false } = {},
+): Promise<TasteState> {
   const connection = await getSpotifyConnection(db, userId);
   if (!connection) return { status: "not_connected" };
 
@@ -38,8 +42,12 @@ export async function loadMusicTaste(db: Db, userId: string, { force = false } =
     return { status: "ok", taste: { artists, fetchedAt: new Date() } };
   } catch (error) {
     if (error instanceof SpotifyReconnectNeeded) {
-      await deleteSpotifyData(db, userId);
-      return { status: "reconnect" };
+      if (await deleteSpotifyData(db, userId, { onlyIfRefreshToken: connection.refreshToken })) {
+        return { status: "reconnect" };
+      }
+      // Another lookup rotated the token meanwhile; read again with the new one.
+      if (!retried) return loadMusicTaste(db, userId, { force, retried: true });
+      return cached ? { status: "ok", taste: cached } : { status: "reconnect" };
     }
     if (error instanceof SpotifyNotAllowlisted) return { status: "not_allowlisted" };
     // Spotify hiccup: keep showing yesterday's artists if we have them.
