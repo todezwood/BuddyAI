@@ -63,12 +63,78 @@ export async function exchangeCode(code: string) {
   };
 }
 
+// The stored Google grant is gone or too narrow; the user has to sign in with Google again.
+export class GoogleReconnectNeeded extends Error {}
+
 async function accessTokenFor(refreshToken: string) {
   const client = createOAuthClient();
   client.setCredentials({ refresh_token: refreshToken });
-  const { token } = await client.getAccessToken();
+  let token: string | null | undefined;
+  try {
+    ({ token } = await client.getAccessToken());
+  } catch (error) {
+    // Revoked or expired refresh token.
+    if (String(error).includes("invalid_grant")) throw new GoogleReconnectNeeded("invalid_grant");
+    throw error;
+  }
   if (!token) throw new Error("Could not refresh Google access token");
   return token;
+}
+
+// An event on the user's own primary calendar, as Google returns it.
+export type GoogleCalendarEvent = {
+  id: string;
+  status?: string;
+  summary?: string;
+  description?: string;
+  location?: string;
+  htmlLink?: string;
+  // Timed events have dateTime; all-day events have date (YYYY-MM-DD, end exclusive).
+  start: { dateTime?: string; date?: string; timeZone?: string };
+  end?: { dateTime?: string; date?: string; timeZone?: string };
+};
+
+// DISPLAY ONLY: this feeds the user's own Calendar tab. The results are never stored and
+// never handed to an agent as a tool. Agents only ever see free/busy (getFreeBusy).
+// Reads the primary calendar only; listing other calendars needs another scope.
+export async function listCalendarEvents(
+  refreshToken: string,
+  timeMin: Date,
+  timeMax: Date,
+): Promise<GoogleCalendarEvent[]> {
+  return fetchCalendarEvents(await accessTokenFor(refreshToken), timeMin, timeMax);
+}
+
+export async function fetchCalendarEvents(
+  accessToken: string,
+  timeMin: Date,
+  timeMax: Date,
+  fetchImpl: typeof fetch = fetch,
+): Promise<GoogleCalendarEvent[]> {
+  const url = new URL("https://www.googleapis.com/calendar/v3/calendars/primary/events");
+  url.searchParams.set("timeMin", timeMin.toISOString());
+  url.searchParams.set("timeMax", timeMax.toISOString());
+  // Expand recurring events into their instances, in time order.
+  url.searchParams.set("singleEvents", "true");
+  url.searchParams.set("orderBy", "startTime");
+  url.searchParams.set("maxResults", "250");
+  url.searchParams.set(
+    "fields",
+    "items(id,status,summary,description,location,htmlLink,start,end)",
+  );
+  const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!res.ok) {
+    const body = await res.text();
+    // Signing in again only helps when the grant is bad or too narrow. Other 403s (Calendar
+    // API not enabled, rate limits) are plain errors, so the user isn't sent round in circles.
+    const scopeProblem = /insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/.test(body);
+    if (res.status === 401 || (res.status === 403 && scopeProblem)) {
+      throw new GoogleReconnectNeeded(`events.list ${res.status}: ${body}`);
+    }
+    throw new Error(`events.list failed: ${res.status} ${body}`);
+  }
+  const data = (await res.json()) as { items?: GoogleCalendarEvent[] };
+  return (data.items ?? []).filter((e) => e.status !== "cancelled");
 }
 
 export type BusyBlock = { start: string; end: string };

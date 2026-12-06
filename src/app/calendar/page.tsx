@@ -1,104 +1,114 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { isDayKey, isMonthKey, localDayKey, monthOf } from "@/lib/calendar/dates";
+import { groupByDay } from "@/lib/calendar/merge";
+import { getCalendarMonth, type CalendarWarning } from "@/lib/calendar/service";
 import { db } from "@/lib/db";
-import type { ConcertMatch } from "@/lib/music/match";
-import { findShowsForUser } from "@/lib/music/service";
-import { getSpotifyConnection } from "@/lib/music/store";
-import { AppShell, Loading, primaryButton } from "../_components/app-shell";
-import { dayKey, formatDay, formatPrice, formatTime, SOURCE_NAMES } from "../_components/format";
+import { AppShell, Loading } from "../_components/app-shell";
+import { DayAgenda } from "./day-agenda";
+import { MonthGrid } from "./month-grid";
+import { calendarHref, KIND_STYLES, type CalendarState } from "./view";
 
-export default function CalendarPage() {
+type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+export default function CalendarPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <AppShell title="Calendar">
       <Suspense fallback={<Loading />}>
-        <Upcoming />
+        <CalendarView searchParams={searchParams} />
       </Suspense>
     </AppShell>
   );
 }
 
-async function Upcoming() {
+// Which month and day are shown. The selected day stays inside the shown month: today when
+// it's this month, otherwise the 1st.
+function readState(params: Awaited<SearchParams>, today: string): CalendarState {
+  const day = isDayKey(params.day) ? params.day : null;
+  const month = isMonthKey(params.month) ? params.month : monthOf(day ?? today);
+  const selected =
+    day && monthOf(day) === month ? day : monthOf(today) === month ? today : `${month}-01`;
+  return { month, day: selected, suggestions: params.suggested !== "0" };
+}
+
+const WARNINGS: Record<CalendarWarning, React.ReactNode> = {
+  google_not_connected: (
+    <>
+      Google Calendar isn&apos;t connected, so your own events aren&apos;t here.{" "}
+      <a href="/api/auth/google" className="underline">
+        Connect Google Calendar
+      </a>
+    </>
+  ),
+  google_reconnect: (
+    <>
+      Google Calendar access expired.{" "}
+      <a href="/api/auth/google" className="underline">
+        Reconnect
+      </a>{" "}
+      to see your events.
+    </>
+  ),
+  google_error: "Couldn't reach Google Calendar just now, so your own events are missing. Try again in a bit.",
+  plans_error: "Couldn't load your Buddy plans just now. Try again in a bit.",
+  shows_error: "Couldn't load show suggestions just now.",
+};
+
+async function CalendarView({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/");
 
-  if (!(await getSpotifyConnection(db, user.id))) {
-    return (
-      <section className="flex flex-col gap-4 rounded-2xl border border-neutral-200 p-6 dark:border-neutral-800">
-        <p>
-          Connect Spotify and your Buddy fills this calendar with shows in {user.city} by the artists
-          you actually listen to.
-        </p>
-        <a href="/api/auth/spotify" className={primaryButton}>
-          Connect Spotify
-        </a>
-        <PlansNote />
-      </section>
-    );
-  }
-
-  const { matches } = await findShowsForUser(db, user.id, user.city);
-  if (!matches.length) {
-    return (
-      <section className="flex flex-col gap-3">
-        <p className="text-neutral-600 dark:text-neutral-400">
-          None of your artists have a show in {user.city} in the next few weeks. Buddy checks again
-          every day.
-        </p>
-        <PlansNote />
-      </section>
-    );
-  }
-
-  const days = new Map<string, ConcertMatch[]>();
-  for (const m of [...matches].sort((a, b) => a.event.startAt.localeCompare(b.event.startAt))) {
-    const key = dayKey(m.event.startAt, m.event.timezone);
-    days.set(key, [...(days.get(key) ?? []), m]);
-  }
+  const today = localDayKey(new Date());
+  const state = readState(params, today);
+  const { weeks, items, warnings, spotifyConnected } = await getCalendarMonth(db, user.id, {
+    month: state.month,
+    city: user.city,
+    suggestions: state.suggestions,
+  });
+  const byDay = groupByDay(items);
 
   return (
     <>
-      <p className="text-sm text-neutral-500">Shows in {user.city} by artists you listen to.</p>
-      <ol className="flex flex-col gap-6">
-        {[...days.values()].map((dayMatches) => (
-          <li key={dayKey(dayMatches[0].event.startAt, dayMatches[0].event.timezone)} className="flex flex-col gap-2">
-            <h2 className="text-sm font-medium text-neutral-500">
-              {formatDay(dayMatches[0].event.startAt, dayMatches[0].event.timezone)}
-            </h2>
-            <ul className="flex flex-col gap-2">
-              {dayMatches.map(({ event, matchedArtists }) => (
-                <li
-                  key={event.externalId}
-                  className="flex gap-4 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800"
-                >
-                  <p className="w-16 shrink-0 text-sm font-medium">{formatTime(event.startAt, event.timezone)}</p>
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <p className="font-medium">{event.title}</p>
-                    <p className="text-sm text-neutral-500">
-                      {[event.venue, formatPrice(event.priceCents)].filter(Boolean).join(" · ")}
-                    </p>
-                    <p className="text-sm">
-                      You listen to <strong>{matchedArtists.map((a) => a.name).join(", ")}</strong>
-                    </p>
-                    <a href={event.url} target="_blank" rel="noreferrer" className="w-fit text-sm underline">
-                      Tickets on {SOURCE_NAMES[event.source] ?? event.source} ↗
-                    </a>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ol>
-      <PlansNote />
-    </>
-  );
-}
+      {warnings.map((w) => (
+        <div key={w} className="rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900">
+          {WARNINGS[w]}
+        </div>
+      ))}
 
-function PlansNote() {
-  return (
-    <p className="text-sm text-neutral-500">
-      Plans you make with friends will show up here once your agents agree on a time.
-    </p>
+      <MonthGrid state={state} weeks={weeks} byDay={byDay} today={today} />
+
+      <div className="-mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-500">
+        <ul className="flex flex-wrap gap-3">
+          {(["google", "plan", "suggested"] as const)
+            .filter((k) => k !== "suggested" || state.suggestions)
+            .map((k) => (
+              <li key={k} className="flex items-center gap-1.5">
+                <span className={`h-2 w-2 rounded-full ${KIND_STYLES[k].dot}`} />
+                {KIND_STYLES[k].label}
+              </li>
+            ))}
+        </ul>
+        <Link href={calendarHref({ ...state, suggestions: !state.suggestions })} className="underline">
+          {state.suggestions ? "Hide suggestions" : "Show suggestions"}
+        </Link>
+      </div>
+
+      <DayAgenda day={state.day} items={byDay.get(state.day) ?? []} />
+
+      {state.suggestions && !spotifyConnected ? (
+        <div className="rounded-xl bg-neutral-100 p-4 text-sm dark:bg-neutral-900">
+          <Link href="/profile" className="underline">
+            Connect Spotify
+          </Link>{" "}
+          and Buddy suggests shows by the artists you listen to.
+        </div>
+      ) : null}
+      <p className="text-sm text-neutral-500">
+        Plans your Buddy agrees with friends show up here once both agents settle on a time.
+      </p>
+    </>
   );
 }

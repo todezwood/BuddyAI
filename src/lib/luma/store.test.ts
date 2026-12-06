@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createTestDb, schema } from "@/lib/db";
-import { deleteLumaConnection, getLumaConnection, saveLumaConnection, updateLumaTokens } from "./store";
+import {
+  deleteLumaConnection,
+  getLumaConnection,
+  lumaNeedsReconnect,
+  saveLumaConnection,
+  updateLumaTokens,
+} from "./store";
 
 async function setup() {
   const db = await createTestDb();
@@ -58,5 +64,21 @@ describe("Luma connection store", () => {
     await saveLumaConnection(db, userId, first);
     await deleteLumaConnection(db, userId);
     expect(await getLumaConnection(db, userId)).toBeNull();
+  });
+});
+
+describe("lumaNeedsReconnect", () => {
+  const now = new Date("2026-12-05T12:00:00Z");
+  const past = new Date("2026-12-05T11:00:00Z");
+  const future = new Date("2026-12-05T13:00:00Z");
+
+  it("is false while the connection can still renew itself", () => {
+    expect(lumaNeedsReconnect({ refreshToken: "r", expiresAt: past }, now)).toBe(false);
+    expect(lumaNeedsReconnect({ refreshToken: null, expiresAt: future }, now)).toBe(false);
+    expect(lumaNeedsReconnect({ refreshToken: null, expiresAt: null }, now)).toBe(false);
+  });
+
+  it("is true once an access token without a refresh token has expired", () => {
+    expect(lumaNeedsReconnect({ refreshToken: null, expiresAt: past }, now)).toBe(true);
   });
 });

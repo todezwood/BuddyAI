@@ -15,7 +15,7 @@ const TABS = [
   {
     href: "/calendar",
     label: "Calendar",
-    match: ["/calendar", "/music"],
+    match: ["/calendar"],
     icon: (
       <>
         <rect x="3.5" y="5" width="17" height="15" rx="2" />
