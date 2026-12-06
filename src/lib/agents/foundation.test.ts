@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTestDb, schema } from "@/lib/db";
 import { judgeAvailability } from "./calendar";
-import { claim, complete, enqueue, fail } from "./queue";
+import { claim, complete, enqueue, enqueueOnce, fail, MAX_ATTEMPTS, reapExhausted } from "./queue";
 import { award, generateCandidates, localDayKey, nextRound, scoreSlots, zonedTime } from "./slots";
 
 const slot = (day: string, hour = 19) => {
@@ -88,6 +88,22 @@ describe("calendar fit", () => {
     expect(result.notes).toEqual(["All day on 2026-12-10: Mom's birthday"]);
     expect(judgeAvailability([thu], null).slots[0].verdict).toBe("unknown");
   });
+
+  it("reads all-day dates in the calendar's own zone and checks the whole slot", () => {
+    // 10pm Friday in LA is already Saturday in New York, where the trip starts.
+    const late = slot("2026-12-11", 22);
+    const trip = { summary: "Vacation", transparency: "transparent" as const, start: { date: "2026-12-12" }, end: { date: "2026-12-14" } };
+    expect(judgeAvailability([late], { busy: [], events: [trip], timeZone: "America/New_York" }).slots[0].verdict).toBe("away");
+    expect(judgeAvailability([late], { busy: [], events: [trip], timeZone: "America/Los_Angeles" }).slots[0].verdict).toBe("free");
+    // A slot running past midnight into the trip overlaps it; one ending as it starts doesn't.
+    const lateLong = { start: zonedTime("2026-12-11", 23).toISOString(), end: zonedTime("2026-12-12", 1).toISOString() };
+    expect(judgeAvailability([lateLong], { busy: [], events: [trip] }).slots[0].verdict).toBe("away");
+    const endsAtMidnight = { start: zonedTime("2026-12-11", 22).toISOString(), end: zonedTime("2026-12-12", 0).toISOString() };
+    expect(judgeAvailability([endsAtMidnight], { busy: [], events: [trip] }).slots[0].verdict).toBe("free");
+    // A long trip blocks days far past its start.
+    const long = { summary: "Sabbatical", start: { date: "2026-12-01" }, end: { date: "2027-03-01" } };
+    expect(judgeAvailability([slot("2027-01-31")], { busy: [], events: [long] }).slots[0].verdict).toBe("away");
+  });
 });
 
 describe("queue", () => {
@@ -104,9 +120,10 @@ describe("queue", () => {
 
     // A reply arriving after the tally started must still wake a later tally.
     await enqueue(db, { kind: "tally", dedupeKey: "tally:p1" });
-    await complete(db, first!.id);
+    expect(await complete(db, first!)).toBe(true);
     const second = await claim(db, now);
-    expect(second?.id).not.toBe(first!.id);
+    expect(second).not.toBeNull();
+    expect(second!.id).not.toBe(first!.id);
   });
 
   it("waits for run_after, retries with backoff, recovers stale locks and gives up", async () => {
@@ -122,11 +139,53 @@ describe("queue", () => {
     expect(stale?.id).toBe(task!.id);
     expect(stale?.attempts).toBe(2);
 
-    expect(await fail(db, stale!, new Error("boom"), now)).toBe(false);
+    // The first run's claim is no longer the current one: it can't finish or requeue the task.
+    expect(await complete(db, task!)).toBe(false);
+    expect(await fail(db, task!, new Error("late"), now)).toBe("lost");
+
+    expect(await fail(db, stale!, new Error("boom"), now)).toBe("retry");
     const third = await claim(db, new Date(now.getTime() + 60 * 60_000));
     expect(third?.attempts).toBe(3);
-    expect(await fail(db, third!, new Error("boom"), now)).toBe(true);
+    expect(await fail(db, third!, new Error("boom"), now)).toBe("gave_up");
     const [row] = await db.select().from(schema.agentTasks);
     expect(row.status).toBe("failed");
+  });
+
+  it("retires a failed task when an identical one is already queued to redo it", async () => {
+    const db = await createTestDb();
+    const now = new Date("2026-12-10T00:00:00Z");
+    await enqueue(db, { kind: "tally", dedupeKey: "tally:x" });
+    const running = await claim(db, now);
+    await enqueue(db, { kind: "tally", dedupeKey: "tally:x" }); // a bid landed meanwhile
+    expect(await fail(db, running!, new Error("boom"), now)).toBe("retry");
+    const rows = await db.select().from(schema.agentTasks);
+    expect(rows.find((r) => r.id === running!.id)?.status).toBe("done");
+    expect(rows.filter((r) => r.status === "queued")).toHaveLength(1);
+  });
+
+  it("gives up on a task whose final attempt died without reporting back", async () => {
+    const db = await createTestDb();
+    const t0 = new Date("2026-12-10T00:00:00Z");
+    await enqueue(db, { kind: "bid", dedupeKey: "crashy" });
+    let at = t0;
+    for (let i = 1; i <= MAX_ATTEMPTS; i++) {
+      expect((await claim(db, at))?.attempts).toBe(i);
+      at = new Date(at.getTime() + 10 * 60_000); // each run dies; its lease expires
+    }
+    // Out of attempts: not claimed again, but reaped so the give-up step runs.
+    expect(await claim(db, at)).toBeNull();
+    const reaped = await reapExhausted(db, at);
+    expect(reaped.map((t) => t.dedupeKey)).toEqual(["crashy"]);
+    expect(await reapExhausted(db, at)).toEqual([]);
+  });
+
+  it("queues a scout once per key, even after the first one finished", async () => {
+    const db = await createTestDb();
+    const now = new Date("2026-12-10T00:00:00Z");
+    expect(await enqueueOnce(db, { kind: "scout", dedupeKey: "scout:u:2026-12-10" })).toBe(true);
+    const task = await claim(db, now);
+    await complete(db, task!);
+    expect(await enqueueOnce(db, { kind: "scout", dedupeKey: "scout:u:2026-12-10" })).toBe(false);
+    expect(await db.select().from(schema.agentTasks)).toHaveLength(1);
   });
 });

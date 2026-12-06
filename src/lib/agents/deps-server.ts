@@ -4,7 +4,6 @@ import { schema, type Db } from "@/lib/db";
 import { formatPrice, formatWhen } from "@/app/_components/format";
 import { normalizeLumaSearchEvent } from "@/lib/events/luma";
 import { upsertEvents } from "@/lib/events/store";
-import { createCalendarEvent } from "@/lib/google";
 import { logError } from "@/lib/log";
 import { getLumaConnection } from "@/lib/luma/store";
 import { searchLumaEvents } from "@/lib/luma/mcp";
@@ -15,7 +14,7 @@ import type { NormalizedEvent } from "@/lib/events/types";
 import type { ScoutEvent } from "./decide";
 import { claudeDecider } from "./decide-claude";
 import type { AgentDeps } from "./deps";
-import { googleCalendarProvider } from "./google-calendar";
+import { googleCalendarProvider, upsertCalendarEvent } from "./google-calendar";
 
 export function productionDeps(db: Db): AgentDeps {
   return {
@@ -23,18 +22,16 @@ export function productionDeps(db: Db): AgentDeps {
     calendar: googleCalendarProvider(db),
     now: () => new Date(),
     findScoutEvents: (userId) => findScoutEvents(db, userId),
-    async writeCalendarEvent(organizerId, event) {
-      const [user] = await db
-        .select({ refreshToken: schema.users.googleRefreshToken })
-        .from(schema.users)
-        .where(eq(schema.users.id, organizerId));
-      if (!user?.refreshToken) return null;
-      return createCalendarEvent(user.refreshToken, event);
-    },
+    writeCalendarEvent: (organizerId, event) => upsertCalendarEvent(db, organizerId, event),
   };
 }
 
 const WEEK_MS = 7 * 24 * 3600_000;
+
+function isScoutable(e: NormalizedEvent, now: number) {
+  const start = new Date(e.startAt).getTime();
+  return !e.soldOut && start > now + 2 * 3600_000 && start < now + WEEK_MS;
+}
 
 // The scout's shortlist: this week's shows by artists they play (if Spotify is connected) and
 // Luma results for their top interests (if Luma is connected). Each source fails on its own.
@@ -47,7 +44,8 @@ async function findScoutEvents(db: Db, userId: string): Promise<ScoutEvent[]> {
   if (await getSpotifyConnection(db, userId)) {
     try {
       const { matches } = await findShowsForUser(db, userId, user.city);
-      found.push(...matches.slice(0, 8).map((m) => m.event));
+      // This week's, not sold out, before taking the top eight.
+      found.push(...matches.map((m) => m.event).filter((e) => isScoutable(e, now)).slice(0, 8));
     } catch (error) {
       logError("agents", "scout music failed", error, { user: userId });
     }
@@ -78,10 +76,7 @@ async function findScoutEvents(db: Db, userId: string): Promise<ScoutEvent[]> {
 
   const unique = new Map(found.map((e) => [e.externalId, e]));
   return [...unique.values()]
-    .filter((e) => {
-      const start = new Date(e.startAt).getTime();
-      return !e.soldOut && start > now + 2 * 3600_000 && start < now + WEEK_MS;
-    })
+    .filter((e) => isScoutable(e, now))
     .slice(0, 15)
     .map((e) => ({
       id: e.externalId,

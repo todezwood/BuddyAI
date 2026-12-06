@@ -45,7 +45,7 @@ export async function buildTurnContext(db: Db, user: ChatUser, history: BetaMess
     );
   }
   // Plan suggestions and updates the agent network showed in the chat since the last turn.
-  const updates = await noticesForContext(db, user.id);
+  const updates = await noticesForContext(db, user.id, history.length);
   if (updates) lines.push(updates);
   return lines.join("\n\n");
 }

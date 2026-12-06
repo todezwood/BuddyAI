@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { schema, type Db } from "@/lib/db";
 import type { PlanSlot } from "@/lib/db/schema";
 import { firstName } from "./decide";
@@ -135,7 +135,11 @@ export type PlanView = {
   myStatus: "pending" | "accepted" | "declined" | null;
   // The organizer's note to this invitee, from their Friend Card.
   why: string | null;
+  // Which proposal (time) this view shows; an answer must name it.
+  proposal: number;
   canRespond: boolean;
+  // "Another time" is possible: a flexible plan still being proposed.
+  canReopen: boolean;
 };
 
 function canSee(plan: Plan, me: Participant) {
@@ -177,10 +181,12 @@ async function toView(exec: Exec, plan: Plan, participants: Participant[], viewe
     others: others.map((p) => firstName(names.get(p.userId)?.name ?? "A friend")),
     myStatus: me.humanStatus,
     why: me.role === "invitee" ? me.why : null,
+    proposal: plan.proposal,
     canRespond:
       me.attending &&
       me.humanStatus === "pending" &&
       (plan.status === "proposed" || plan.status === "confirmed"),
+    canReopen: me.attending && me.humanStatus === "pending" && plan.status === "proposed" && plan.kind === "flexible",
   };
 }
 
@@ -195,7 +201,17 @@ export async function listMyPlans(db: Db, userId: string, limit = 20): Promise<P
     .select({ plan: schema.plans })
     .from(schema.planParticipants)
     .innerJoin(schema.plans, eq(schema.plans.id, schema.planParticipants.planId))
-    .where(eq(schema.planParticipants.userId, userId))
+    // The same rule as canSee, applied before the limit so hidden plans can't crowd out
+    // visible ones.
+    .where(
+      and(
+        eq(schema.planParticipants.userId, userId),
+        or(
+          and(eq(schema.planParticipants.role, "organizer"), or(eq(schema.plans.origin, "chat"), isNotNull(schema.plans.finalStart))),
+          and(eq(schema.planParticipants.role, "invitee"), or(eq(schema.planParticipants.attending, true), isNotNull(schema.planParticipants.humanStatus))),
+        ),
+      ),
+    )
     .orderBy(desc(schema.plans.updatedAt))
     .limit(limit);
   const views: PlanView[] = [];
@@ -264,7 +280,11 @@ export async function getThread(db: Db, planId: string, viewerId: string) {
         }
         break;
       case "confirmed":
-        steps.push({ at, who: "Coordinator", text: "Locked in and added to the calendar." });
+        steps.push({
+          at,
+          who: "Coordinator",
+          text: data.calendar ? "Locked in and added to the calendar." : "Locked in. It couldn't be added to the calendar automatically.",
+        });
         break;
       case "cancelled":
         steps.push({ at, who: "Coordinator", text: "This one fell through." });
@@ -302,19 +322,27 @@ export async function listNotices(db: Db, userId: string, limit = 30): Promise<N
   return views;
 }
 
-// For the chat's per-turn context: notices Buddy hasn't mentioned to Claude yet, marked as
-// mentioned. Plan ids let Buddy act on them with its plan tools.
-export async function noticesForContext(db: Db, userId: string): Promise<string | null> {
+// For the chat's per-turn context: notices Buddy hasn't told Claude about yet. Each is stamped
+// with the history length it was sent at; the round's context is stored with the round, so once
+// history is longer than that, Claude has it. A round that failed or was discarded never got
+// stored, so the next turn includes the notice again. Plan ids and proposal numbers let Buddy
+// act on them with its plan tools.
+export async function noticesForContext(db: Db, userId: string, historyLength: number): Promise<string | null> {
   const rows = await db
     .update(schema.chatNotices)
-    .set({ inContextAt: sql`now()` })
-    .where(and(eq(schema.chatNotices.userId, userId), isNull(schema.chatNotices.inContextAt)))
+    .set({ contextAnchor: historyLength })
+    .where(
+      and(
+        eq(schema.chatNotices.userId, userId),
+        or(isNull(schema.chatNotices.contextAnchor), gte(schema.chatNotices.contextAnchor, historyLength)),
+      ),
+    )
     .returning();
   if (!rows.length) return null;
   const lines: string[] = [];
   for (const n of rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
     const view = await getPlanView(db, n.planId, userId);
-    const state = view ? `status=${view.status}${view.canRespond ? ", awaiting their answer" : ""}` : "";
+    const state = view ? `status=${view.status}${view.canRespond ? `, awaiting their answer to proposal ${view.proposal}` : ""}` : "";
     lines.push(`- plan ${n.planId} (${state}): you told them "${n.text}"`);
   }
   return `Plan updates shown in the chat since their last message:\n${lines.join("\n")}`;

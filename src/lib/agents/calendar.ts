@@ -1,5 +1,5 @@
 import type { PlanSlot } from "@/lib/db/schema";
-import { addDaysKey, localDayKey, overlaps, TIME_ZONE } from "./slots";
+import { addDaysKey, overlaps, TIME_ZONE, zonedTime } from "./slots";
 
 // Calendar fit for one person's own agent. The details read here (titles, all-day blocks,
 // out-of-office) stay with that person's agent: only the per-slot verdict leaves, and even
@@ -18,9 +18,13 @@ export type CalendarEvent = {
   end?: { dateTime?: string; date?: string };
 };
 
-// null means the person hasn't connected Google Calendar.
+// What a provider read. timeZone is the calendar's own zone, which is what all-day dates
+// mean (a "Dec 12" vacation on a New York calendar starts at midnight New York time).
+export type CalendarData = { busy: BusyBlock[]; events: CalendarEvent[]; timeZone?: string | null };
+
+// null means the calendar couldn't be read (not connected, revoked, or an error).
 export interface CalendarProvider {
-  read(userId: string, timeMin: Date, timeMax: Date): Promise<{ busy: BusyBlock[]; events: CalendarEvent[] } | null>;
+  read(userId: string, timeMin: Date, timeMax: Date): Promise<CalendarData | null>;
 }
 
 export type SlotVerdict = "free" | "busy" | "away" | "unknown";
@@ -36,13 +40,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const AWAY_WORDS =
   /\b(vacation|vacay|holiday|holidays|trip|travel|traveling|travelling|flight|flying|pto|ooo|out of office|away|off-?site|conference|retreat|honeymoon|camping|getaway)\b/i;
 
-// The local days an all-day event covers (Google's end date is exclusive).
-function allDayKeys(event: CalendarEvent): string[] {
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+// An all-day event as an instant range in the calendar's time zone (Google's end date is
+// exclusive), plus how many days it spans.
+function allDayRange(event: CalendarEvent, calendarZone: string) {
   const first = event.start.date!;
-  const end = event.end?.date ?? addDaysKey(first, 1);
-  const days: string[] = [];
-  for (let d = first; d < end && days.length < 60; d = addDaysKey(d, 1)) days.push(d);
-  return days;
+  const end = event.end?.date && DATE_ONLY.test(event.end.date) ? event.end.date : addDaysKey(first, 1);
+  const days = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / DAY_MS);
+  return { start: zonedTime(first, 0, 0, calendarZone), end: zonedTime(end, 0, 0, calendarZone), days };
 }
 
 function timedRange(event: CalendarEvent) {
@@ -56,28 +62,26 @@ function timedRange(event: CalendarEvent) {
 //   away    out of office, a multi-day all-day block, a long timed block (a trip entered with
 //           times), or an all-day or "free" event whose title says travel or vacation
 //   free    otherwise; other all-day items on that day are returned as private notes
-export function judgeAvailability(
-  slots: PlanSlot[],
-  data: { busy: BusyBlock[]; events: CalendarEvent[] } | null,
-  timeZone = TIME_ZONE,
-): Availability {
+export function judgeAvailability(slots: PlanSlot[], data: CalendarData | null, timeZone = TIME_ZONE): Availability {
   if (!data) return { slots: slots.map((s) => ({ ...s, verdict: "unknown" })), notes: [], connected: false };
   const events = data.events.filter((e) => e.status !== "cancelled");
+  const calendarZone = data.timeZone || timeZone;
   const notes = new Set<string>();
 
   const judged = slots.map((slot) => {
     const range = { start: new Date(slot.start), end: new Date(slot.end) };
     const padded = { start: new Date(range.start.getTime() - BUFFER_MS), end: new Date(range.end.getTime() + BUFFER_MS) };
-    const day = localDayKey(range.start, timeZone);
     let verdict: SlotVerdict = "free";
 
     for (const event of events) {
       const title = event.summary?.trim() ?? "";
       if (event.start.date) {
-        const days = allDayKeys(event);
-        if (!days.includes(day)) continue;
-        if (event.eventType === "outOfOffice" || days.length > 1 || AWAY_WORDS.test(title)) verdict = "away";
-        else if (title) notes.add(`All day on ${day}: ${title}`);
+        // The whole slot against the whole all-day range: a slot ending exactly when a trip
+        // starts is still fine.
+        const allDay = allDayRange(event, calendarZone);
+        if (!overlaps(allDay, range)) continue;
+        if (event.eventType === "outOfOffice" || allDay.days > 1 || AWAY_WORDS.test(title)) verdict = "away";
+        else if (title) notes.add(`All day on ${event.start.date}: ${title}`);
       } else if (event.start.dateTime) {
         const timed = timedRange(event);
         if (!overlaps(timed, padded)) continue;

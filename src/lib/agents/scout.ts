@@ -5,7 +5,7 @@ import { log } from "@/lib/log";
 import { getFullProfile } from "@/lib/profile/store";
 import { startPlan } from "./coordinator";
 import type { AgentDeps } from "./deps";
-import { enqueue } from "./queue";
+import { enqueueOnce } from "./queue";
 import { activePlanCount } from "./store";
 import { localDayKey, zonedTime } from "./slots";
 
@@ -48,12 +48,8 @@ export async function scheduleScouts(db: Db, deps: AgentDeps) {
   const day = localDayKey(deps.now());
   let queued = 0;
   for (const { id } of users) {
-    const dedupeKey = `scout:${id}:${day}`;
-    // Once a day, whatever happened to today's run.
-    const [done] = await db.select({ id: schema.agentTasks.id }).from(schema.agentTasks).where(eq(schema.agentTasks.dedupeKey, dedupeKey));
-    if (done) continue;
-    await enqueue(db, { kind: "scout", userId: id, dedupeKey });
-    queued++;
+    // Once a day, whatever happened to today's run: the key is unique in every state.
+    if (await enqueueOnce(db, { kind: "scout", userId: id, dedupeKey: `scout:${id}:${day}` })) queued++;
   }
   return queued;
 }

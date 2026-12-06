@@ -1,8 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { schema, type Db } from "@/lib/db";
 import type { SlotPref } from "@/lib/db/schema";
 import { getFriendCards } from "@/lib/friends/store";
-import { log } from "@/lib/log";
+import { log, logError } from "@/lib/log";
 import { getFullProfile } from "@/lib/profile/store";
 import { checkAvailability } from "./calendar";
 import { firstName } from "./decide";
@@ -53,21 +53,31 @@ export async function bid(db: Db, deps: AgentDeps, planId: string, userId: strin
         const i = Number(s.slotId);
         if (Number.isInteger(i)) prefs.set(i, s.pref);
       }
+      const unlabeled = availability.slots.filter((s, i) => s.verdict !== "busy" && s.verdict !== "away" && !prefs.has(i)).length;
+      if (interested && unlabeled) logError("agents", "screen left slots unlabeled", null, { plan: planId, user: userId, unlabeled });
     }
   }
 
-  // Busy or away always means no, whatever the model said.
-  const slots = availability.slots.map((s, i) => ({
-    start: s.start,
-    end: s.end,
-    pref: s.verdict === "busy" || s.verdict === "away" ? ("no" as const) : (prefs.get(i) ?? "ok"),
-  }));
+  // Busy or away always means no, whatever the model said. A free slot the model skipped is
+  // only_if_needed, never a made-up "ok"; so is a slot whose calendar couldn't be read, so it
+  // never ranks like one that was checked. Later rounds don't ask the model again: interest is
+  // already known, and the calendar decides.
+  const RANK: SlotPref[] = ["no", "only_if_needed", "ok", "great"];
+  const slots = availability.slots.map((s, i) => {
+    let pref: SlotPref = s.verdict === "busy" || s.verdict === "away" ? "no" : (prefs.get(i) ?? (round === 1 ? "only_if_needed" : "ok"));
+    if (s.verdict === "unknown" && RANK.indexOf(pref) > RANK.indexOf("only_if_needed")) pref = "only_if_needed";
+    return { start: s.start, end: s.end, pref };
+  });
   // A "no thanks" shares nothing about the person's calendar.
   const payload = BidPayload.parse({ round, interested, declineReason, slots: interested ? slots : [] });
 
   await db.transaction(async (tx) => {
     const locked = await lockPlan(tx, planId);
     if (!locked || locked.round !== round || (locked.status !== "screening" && locked.status !== "negotiating")) return;
+    // Re-read under the lock: a second run of this bid (after a reclaim) must not overwrite
+    // the first one's answer, and someone who dropped out stays out.
+    const now = (await getParticipants(tx, planId)).find((p) => p.userId === userId);
+    if (!now || now.bidRound === round || now.taskState === "failed" || now.humanStatus === "declined") return;
     await tx
       .update(schema.planParticipants)
       .set({
@@ -101,11 +111,23 @@ export async function bid(db: Db, deps: AgentDeps, planId: string, userId: strin
   });
 }
 
-// When a bid can't be made at all (repeated failures), the person simply drops out of this plan.
-export async function bidFailed(db: Db, planId: string, userId: string) {
-  await db
-    .update(schema.planParticipants)
-    .set({ taskState: "failed" })
-    .where(and(eq(schema.planParticipants.planId, planId), eq(schema.planParticipants.userId, userId)));
-  await enqueue(db, { kind: "tally", planId, dedupeKey: `tally:${planId}` });
+// When a bid can't be made at all (repeated failures), the person drops out of this plan, but
+// only if that round is still open and their bid for it never landed.
+export async function bidFailed(db: Db, planId: string, userId: string, round: number) {
+  await db.transaction(async (tx) => {
+    const plan = await lockPlan(tx, planId);
+    if (!plan || plan.round !== round || (plan.status !== "screening" && plan.status !== "negotiating")) return;
+    const updated = await tx
+      .update(schema.planParticipants)
+      .set({ taskState: "failed" })
+      .where(
+        and(
+          eq(schema.planParticipants.planId, planId),
+          eq(schema.planParticipants.userId, userId),
+          inArray(schema.planParticipants.taskState, ["submitted", "working"]),
+        ),
+      )
+      .returning({ userId: schema.planParticipants.userId });
+    if (updated.length) await enqueue(tx, { kind: "tally", planId, dedupeKey: `tally:${planId}` });
+  });
 }

@@ -70,13 +70,19 @@ export async function network(opts: { profiles?: Record<string, FullProfile>; ca
 export function fakeDecider(opts: { screen?: (input: ScreenInput) => Screen } = {}) {
   const calls = {
     pick: [] as Parameters<Decider["pickFriends"]>[0][],
+    why: [] as Parameters<Decider["writeWhy"]>[0][],
     screen: [] as ScreenInput[],
     notice: [] as NoticeInput[],
   };
   const decider: Decider = {
     async pickFriends(input): Promise<FriendPick> {
       calls.pick.push(input);
-      return { invite: input.friends.map((f) => ({ friendId: f.id, why: `WHY_NOTE ${f.name} likes ${f.card.interests[0]?.tag}` })) };
+      return { invite: input.friends.map((f) => ({ friendId: f.id })) };
+    },
+    async writeWhy(input) {
+      calls.why.push(input);
+      // Echoes the friend's whole card, so a leak of anyone else's card would show up here.
+      return `WHY_NOTE ${input.friend.name} likes ${input.friend.card.interests[0]?.tag} ${input.friend.card.summary}`;
     },
     async screen(input) {
       calls.screen.push(input);
@@ -95,14 +101,14 @@ export function fakeDecider(opts: { screen?: (input: ScreenInput) => Screen } = 
   return { decider, calls };
 }
 
-export type FakeCalendars = Record<string, { busy?: { start: string; end: string }[]; events?: CalendarEvent[] } | null>;
+export type FakeCalendars = Record<string, { busy?: { start: string; end: string }[]; events?: CalendarEvent[]; timeZone?: string } | null>;
 
 export function fakeCalendar(cals: FakeCalendars): CalendarProvider {
   return {
     async read(userId) {
       const c = cals[userId];
       if (c === null) return null;
-      return { busy: c?.busy ?? [], events: c?.events ?? [] };
+      return { busy: c?.busy ?? [], events: c?.events ?? [], timeZone: c?.timeZone ?? null };
     },
   };
 }
@@ -115,7 +121,9 @@ export function busyAt(day: string, hour = 19) {
 
 export function makeDeps(opts: { decider: Decider; calendars?: FakeCalendars; now: Date }) {
   const clock = { now: opts.now };
+  // Every write, in order; `events` is what the calendar holds: one event per id, like Google.
   const written: Parameters<AgentDeps["writeCalendarEvent"]>[] = [];
+  const events = new Map<string, Parameters<AgentDeps["writeCalendarEvent"]>[1]>();
   const deps: AgentDeps = {
     decider: opts.decider,
     calendar: fakeCalendar(opts.calendars ?? {}),
@@ -123,10 +131,11 @@ export function makeDeps(opts: { decider: Decider; calendars?: FakeCalendars; no
     findScoutEvents: async () => [],
     async writeCalendarEvent(...args) {
       written.push(args);
-      return { id: `gcal-${written.length}` };
+      events.set(args[1].id, args[1]);
+      return { id: args[1].id };
     },
   };
-  return { deps, clock, written };
+  return { deps, clock, written, events };
 }
 
 // Runs queued agent steps until nothing is ready.

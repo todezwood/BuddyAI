@@ -30,6 +30,7 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [steps, setSteps] = useState<Step[] | null>(null);
+  const [threadError, setThreadError] = useState(false);
   const [open, setOpen] = useState(false);
   const price = plan.event ? formatPrice(plan.event.priceCents) : null;
   const status = STATUS_LABEL[plan.status];
@@ -41,11 +42,14 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
       const res = await fetch(`/api/plans/${plan.id}/respond`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
+        // The proposal this card shows: if the time changed since, nothing is recorded.
+        body: JSON.stringify({ decision, proposal: plan.proposal }),
       });
       if (!res.ok) throw new Error(await res.text());
-      const { plan: updated } = (await res.json()) as { plan: PlanView | null };
+      const { result, plan: updated } = (await res.json()) as { result: { kind: string }; plan: PlanView | null };
       if (updated) onPlan(updated);
+      if (result.kind === "stale") setError("The time changed since this was shown. Here's the latest.");
+      else if (result.kind === "expired") setError("This one ran out of time before you answered.");
     } catch {
       setError("That didn't go through. Try again?");
     } finally {
@@ -53,13 +57,21 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
     }
   }
 
-  async function toggleThread() {
+  async function loadThread() {
+    setThreadError(false);
+    try {
+      const res = await fetch(`/api/plans/${plan.id}/thread`, { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      setSteps(((await res.json()) as { steps: Step[] }).steps);
+    } catch {
+      setThreadError(true);
+    }
+  }
+
+  function toggleThread() {
     const next = !open;
     setOpen(next);
-    if (next) {
-      const res = await fetch(`/api/plans/${plan.id}/thread`, { cache: "no-store" });
-      if (res.ok) setSteps(((await res.json()) as { steps: Step[] }).steps);
-    }
+    if (next) void loadThread();
   }
 
   return (
@@ -107,7 +119,7 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
           >
             Not this time
           </button>
-          {plan.kind === "flexible" ? (
+          {plan.canReopen ? (
             <button
               disabled={busy}
               onClick={() => respond("another_time")}
@@ -133,7 +145,16 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
       </button>
       {open ? (
         <ol className="flex flex-col gap-1 border-l border-neutral-200 pl-3 text-xs text-neutral-500 dark:border-neutral-800">
-          {steps === null ? <li>Loading…</li> : null}
+          {threadError ? (
+            <li>
+              Couldn&apos;t load this.{" "}
+              <button onClick={() => void loadThread()} className="underline">
+                Try again
+              </button>
+            </li>
+          ) : steps === null ? (
+            <li>Loading…</li>
+          ) : null}
           {steps?.map((s, i) => (
             <li key={i}>
               <span className="font-medium text-neutral-700 dark:text-neutral-300">{s.who}:</span> {s.text}

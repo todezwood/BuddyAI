@@ -20,7 +20,7 @@ const PlanInput = z.object({
   before: iso.optional(),
   start_hour: z.number().int().min(6).max(23).optional(),
 });
-const RespondInput = z.object({ plan_id: z.uuid(), decision: z.enum(["accept", "decline", "another_time"]) });
+const RespondInput = z.object({ plan_id: z.uuid(), proposal: z.number().int().min(1), decision: z.enum(["accept", "decline", "another_time"]) });
 const CalendarInput = z.object({ after: iso, before: iso, start_hour: z.number().int().min(6).max(23).optional() });
 const NoInput = z.object({});
 
@@ -52,15 +52,16 @@ export const PLAN_TOOLS: BetaTool[] = [
   {
     name: "respond_to_plan",
     description:
-      "Record the user's answer to a plan that's waiting on them: accept, decline, or another_time (try different times). Only call this when the user clearly gives that answer.",
+      "Record the user's answer to a plan that's waiting on them: accept, decline, or another_time (try different times; flexible plans only). proposal is the proposal number from get_my_plans or the plan update, so the answer applies to the time they actually saw. Only call this when the user clearly gives that answer about that plan.",
     strict: true,
     input_schema: {
       type: "object",
       properties: {
         plan_id: { type: "string" },
+        proposal: { type: "integer", description: "The proposal number the user is answering" },
         decision: { type: "string", enum: ["accept", "decline", "another_time"] },
       },
-      required: ["plan_id", "decision"],
+      required: ["plan_id", "proposal", "decision"],
       additionalProperties: false,
     },
   },
@@ -166,6 +167,8 @@ export async function runPlanTool(_db: Db, user: User, name: string, input: unkn
             organizer: p.role === "organizer" ? "the user" : p.organizerName,
             their_answer: p.myStatus,
             waiting_on_them: p.canRespond,
+            proposal: p.proposal,
+            another_time_possible: p.canReopen,
           })),
         ),
       };
@@ -173,7 +176,7 @@ export async function runPlanTool(_db: Db, user: User, name: string, input: unkn
     case "respond_to_plan": {
       const parsed = RespondInput.safeParse(input);
       if (!parsed.success) return invalid(parsed.error);
-      const result = await respondToPlan(user.id, parsed.data.plan_id, parsed.data.decision);
+      const result = await respondToPlan(user.id, parsed.data.plan_id, parsed.data.decision, parsed.data.proposal);
       switch (result.kind) {
         case "accepted":
           return { content: result.confirmed ? "Recorded. The plan is confirmed; it'll be added to the calendar." : "Recorded. Waiting on the others; you'll tell them when it's locked in." };
@@ -183,6 +186,10 @@ export async function runPlanTool(_db: Db, user: User, name: string, input: unkn
           return { content: "Recorded. The agents are looking for another time; you'll come back here when one works." };
         case "not_pending":
           return { content: "That plan isn't waiting on the user right now (check get_my_plans)." };
+        case "stale":
+          return { content: "The time on that plan changed since the user saw it, so nothing was recorded. Check get_my_plans and confirm the new time with them." };
+        case "expired":
+          return { content: "That plan ran out of time before the user answered, so it's closed. Offer to try again." };
       }
     }
     case "check_my_calendar": {

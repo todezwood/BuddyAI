@@ -54,7 +54,8 @@ export const PAYLOADS = {
   human_accepted: EmptyPayload,
   human_declined: EmptyPayload,
   human_another_time: EmptyPayload,
-  confirmed: z.strictObject({ slot: SlotSchema }),
+  // calendar: whether the event was written to the organizer's Google Calendar.
+  confirmed: z.strictObject({ slot: SlotSchema, calendar: z.boolean() }),
   cancelled: EmptyPayload,
   expired: EmptyPayload,
 } as const;
@@ -63,14 +64,7 @@ export type MessageKind = keyof typeof PAYLOADS;
 // --- Model decisions (structured outputs: nullable instead of optional, no min/max) ---
 
 export const FriendPickSchema = z.object({
-  invite: z.array(
-    z.object({
-      friendId: z.string().describe("The id of a friend from the list"),
-      why: z
-        .string()
-        .describe("One short, warm sentence to the friend on why they'd enjoy this, based only on their card"),
-    }),
-  ),
+  invite: z.array(z.object({ friendId: z.string().describe("The id of a friend from the list") })),
 });
 export type FriendPick = z.infer<typeof FriendPickSchema>;
 
@@ -85,6 +79,10 @@ export const ScreenSchema = z.object({
   ),
 });
 export type Screen = z.infer<typeof ScreenSchema>;
+
+export const WhySchema = z.object({
+  why: z.string().describe("One short, warm sentence to the friend on why they'd enjoy this, based only on their card"),
+});
 
 export const NoticeSchema = z.object({
   text: z.string().describe("One or two short sentences in plain text, no markdown"),

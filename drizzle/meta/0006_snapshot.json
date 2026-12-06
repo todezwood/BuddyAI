@@ -1,5 +1,5 @@
 {
-  "id": "af11070f-77fd-4e7b-8aa1-65e7e27e2d8e",
+  "id": "4af94683-ea87-435f-ac69-1f307e7f7387",
   "prevId": "26efcaaf-deee-407d-8660-8a813e32e381",
   "version": "7",
   "dialect": "postgresql",
@@ -220,6 +220,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "claim_token": {
+          "name": "claim_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "dedupe_key": {
           "name": "dedupe_key",
           "type": "text",
@@ -247,6 +253,22 @@
           ],
           "isUnique": true,
           "where": "status = 'queued'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_tasks_dedupe_scout": {
+          "name": "agent_tasks_dedupe_scout",
+          "columns": [
+            {
+              "expression": "dedupe_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "kind = 'scout'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -403,9 +425,9 @@
           "notNull": true,
           "default": "'unread'"
         },
-        "in_context_at": {
-          "name": "in_context_at",
-          "type": "timestamp with time zone",
+        "context_anchor": {
+          "name": "context_anchor",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },

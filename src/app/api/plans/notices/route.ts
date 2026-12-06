@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/lib/auth";
 import { agentDeps, listNotices, markNoticesSeen } from "@/lib/agents";
+import { expireStale } from "@/lib/agents/coordinator";
 import { drain } from "@/lib/agents/runner";
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
@@ -11,7 +12,10 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return new Response("Not signed in", { status: 401 });
   try {
-    await drain(db, agentDeps(), { limit: 2, deadlineMs: 4000 });
+    const deps = agentDeps();
+    // Unanswered proposals close here too, so open chats don't depend on the cron tick for it.
+    await expireStale(db, deps);
+    await drain(db, deps, { limit: 2, deadlineMs: 4000 });
   } catch (error) {
     logError("agents", "poll drain failed", error, { user: user.id });
   }

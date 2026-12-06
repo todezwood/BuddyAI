@@ -23,6 +23,8 @@ function merge(prev: PlacedNotice[], fresh: NoticeView[], position: number): Pla
 export function usePlanNotices(initial: PlacedNotice[], itemCount: number) {
   const [notices, setNotices] = useState(initial);
   const count = useRef(itemCount);
+  // Bumped on every local plan update: a poll that started before one is older than it.
+  const updates = useRef(0);
   useEffect(() => {
     count.current = itemCount;
   }, [itemCount]);
@@ -33,10 +35,12 @@ export function usePlanNotices(initial: PlacedNotice[], itemCount: number) {
     async function poll() {
       if (document.visibilityState === "visible") {
         try {
+          const startedAt = updates.current;
           const res = await fetch("/api/plans/notices", { cache: "no-store" });
           if (res.ok) {
             const { notices: fresh } = (await res.json()) as { notices: NoticeView[] };
-            setNotices((prev) => merge(prev, fresh, count.current));
+            // Skip a result that may predate an answer just given here; the next poll has it.
+            if (updates.current === startedAt) setNotices((prev) => merge(prev, fresh, count.current));
           }
         } catch {
           // Offline or a blip; try again next time.
@@ -52,6 +56,7 @@ export function usePlanNotices(initial: PlacedNotice[], itemCount: number) {
   }, []);
 
   function updatePlan(plan: PlanView) {
+    updates.current++;
     setNotices((prev) => prev.map((n) => (n.plan?.id === plan.id ? { ...n, plan } : n)));
   }
   return { notices, updatePlan };

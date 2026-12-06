@@ -37,8 +37,8 @@ export async function startPlan(input: StartPlanInput) {
   return result;
 }
 
-export async function respondToPlan(userId: string, planId: string, decision: "accept" | "decline" | "another_time") {
-  const result = await respond(db, agentDeps(), userId, planId, decision);
+export async function respondToPlan(userId: string, planId: string, decision: "accept" | "decline" | "another_time", proposal: number) {
+  const result = await respond(db, agentDeps(), userId, planId, decision, proposal);
   kickAgents();
   return result;
 }

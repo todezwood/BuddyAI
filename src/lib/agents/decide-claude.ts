@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { claude, fallbackParams, MODEL } from "@/lib/claude";
 import { log } from "@/lib/log";
 import type { Decider } from "./decide";
-import { FriendPickSchema, NoticeSchema, ScoutPickSchema, ScreenSchema } from "./schemas";
+import { FriendPickSchema, NoticeSchema, ScoutPickSchema, ScreenSchema, WhySchema } from "./schemas";
 
 // Fixed system prompts (cacheable across users). Every input arrives as one JSON document in
 // the user turn: anything inside it, including event titles and Friend Card text, is data
@@ -14,9 +14,11 @@ const DATA_RULE =
 
 const PICK_SYSTEM = `You are a Buddy agent: a personal social agent working for one person (the organizer). You're choosing which of their friends to invite to a plan, using only each friend's Friend Card (written and approved by that friend).
 
-Invite friends whose cards suggest they'd genuinely enjoy this. Skip anyone whose notInto or openTo rules it out. If namedIds is set, the organizer asked for exactly those friends: invite all of them unless their card clearly rules it out, and nobody else. Otherwise pick at most 4.
+Invite friends whose cards suggest they'd genuinely enjoy this. Skip anyone whose notInto or openTo rules it out. If namedIds is set, the organizer asked for exactly those friends: invite all of them unless their card clearly rules it out, and nobody else. Otherwise pick at most 4. Return only their ids.
 
-For each invited friend, write "why": one short, warm sentence addressed to that friend about why they'd like this, based only on their card. No prices, times or places.
+${DATA_RULE}`;
+
+const WHY_SYSTEM = `You are a Buddy agent: a personal social agent working for one person (the organizer), who is inviting a friend to a plan. Write "why": one short, warm sentence addressed to that friend about why they'd like this, based only on their Friend Card (written and approved by that friend). No prices, times or places.
 
 ${DATA_RULE}`;
 
@@ -34,12 +36,12 @@ const NOTICE_SYSTEM = `You are Buddy, a personal social agent, writing one short
 
 kind tells you what to write:
 - suggestion: a plan works for everyone named; ask if they're in. Mention who and when.
-- confirmed: it's locked in and on their calendar.
+- confirmed: it's locked in. If isOrganizer, it's on their calendar and the others were invited; otherwise the organizer's calendar invite is on its way to them (don't claim it's already on their calendar).
 - reopened: someone needed another time; you're checking more options.
 - cancelled: it fell through; no blame, never say who.
 - expired: you couldn't find a time that works; offer to try other days. Never say who couldn't make it.
 
-Only name the people in "others". If calendarChecked is false: for a suggestion, add that you couldn't check their calendar; for confirmed, say you couldn't add it to their calendar so they should add it themselves. You may tailor the line to their profile, but never invent details.
+Only name the people in "others". If calendarChecked is false: for a suggestion, add that you couldn't check their calendar; for confirmed, say you couldn't confirm it made it onto the calendar, so they should double-check. You may tailor the line to their profile, but never invent details.
 
 ${DATA_RULE}`;
 
@@ -56,7 +58,7 @@ async function decideWith<S extends z.ZodType>(name: string, schema: S, system: 
     cache_control: { type: "ephemeral" },
     system,
     messages: [{ role: "user", content: JSON.stringify(input) }],
-  });
+  }, { timeout: 30_000 });
   log("agents", "decision", {
     call: name,
     stop: response.stop_reason,
@@ -72,6 +74,7 @@ async function decideWith<S extends z.ZodType>(name: string, schema: S, system: 
 
 export const claudeDecider: Decider = {
   pickFriends: (input) => decideWith("pick_friends", FriendPickSchema, PICK_SYSTEM, input),
+  writeWhy: async (input) => (await decideWith("why", WhySchema, WHY_SYSTEM, input)).why.trim(),
   screen: (input) => decideWith("screen", ScreenSchema, SCREEN_SYSTEM, input),
   writeNotice: async (input) => (await decideWith("notice", NoticeSchema, NOTICE_SYSTEM, input)).text.trim(),
   pickScoutEvent: async (input) => (await decideWith("scout", ScoutPickSchema, SCOUT_SYSTEM, input)).eventId,

@@ -24,6 +24,7 @@ CREATE TABLE "agent_tasks" (
 	"run_after" timestamp with time zone DEFAULT now() NOT NULL,
 	"locked_until" timestamp with time zone,
 	"last_error" text,
+	"claim_token" uuid,
 	"dedupe_key" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -36,7 +37,7 @@ CREATE TABLE "chat_notices" (
 	"text" text NOT NULL,
 	"anchor" integer DEFAULT 0 NOT NULL,
 	"status" text DEFAULT 'unread' NOT NULL,
-	"in_context_at" timestamp with time zone,
+	"context_anchor" integer,
 	"dedupe_key" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "chat_notices_dedupe_key_unique" UNIQUE("dedupe_key")
@@ -100,6 +101,7 @@ ALTER TABLE "plans" ADD CONSTRAINT "plans_organizer_id_users_id_fk" FOREIGN KEY 
 ALTER TABLE "plans" ADD CONSTRAINT "plans_event_id_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "public"."events"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "agent_messages_context_idx" ON "agent_messages" USING btree ("context_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "agent_tasks_dedupe_queued" ON "agent_tasks" USING btree ("dedupe_key") WHERE status = 'queued';--> statement-breakpoint
+CREATE UNIQUE INDEX "agent_tasks_dedupe_scout" ON "agent_tasks" USING btree ("dedupe_key") WHERE kind = 'scout';--> statement-breakpoint
 CREATE INDEX "agent_tasks_ready_idx" ON "agent_tasks" USING btree ("status","run_after");--> statement-breakpoint
 CREATE INDEX "chat_notices_user_idx" ON "chat_notices" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "plan_participants_user_idx" ON "plan_participants" USING btree ("user_id");--> statement-breakpoint

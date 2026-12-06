@@ -317,13 +317,17 @@ export const agentTasks = pgTable(
     runAfter: timestamp("run_after", { withTimezone: true }).notNull().defaultNow(),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     lastError: text("last_error"),
+    // Set on each claim; completing or failing a task requires the current claim's token, so
+    // a worker whose lease expired can't overwrite the run that took over.
+    claimToken: uuid("claim_token"),
     // Unique only among queued tasks: repeat wakeups merge while one is waiting, but a new
-    // one can queue once the earlier one has started.
+    // one can queue once the earlier one has started. Scout keys are unique in every state.
     dedupeKey: text("dedupe_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("agent_tasks_dedupe_queued").on(t.dedupeKey).where(sql`status = 'queued'`),
+    uniqueIndex("agent_tasks_dedupe_scout").on(t.dedupeKey).where(sql`kind = 'scout'`),
     index("agent_tasks_ready_idx").on(t.status, t.runAfter),
   ],
 );
@@ -345,7 +349,9 @@ export const chatNotices = pgTable(
     // Number of messages in buddy_conversations when this was created, to place it inline.
     anchor: integer("anchor").notNull().default(0),
     status: text("status", { enum: ["unread", "seen", "acted"] }).notNull().default("unread"),
-    inContextAt: timestamp("in_context_at", { withTimezone: true }),
+    // Chat history length when this was last put in Buddy's per-turn context. If that round
+    // was never stored, history is still that long, so the next turn includes it again.
+    contextAnchor: integer("context_anchor"),
     dedupeKey: text("dedupe_key").unique(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

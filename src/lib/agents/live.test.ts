@@ -48,7 +48,14 @@ describe.skipIf(!process.env.LIVE_AGENTS)("live agent decisions", () => {
       }),
     );
     expect(screen.interested).toBe(true);
-    expect(screen.slots.find((s) => s.slotId === "0")?.pref).not.toBe("no");
+    const free = screen.slots.find((s) => s.slotId === "0");
+    expect(free).toBeDefined();
+    expect(free!.pref).not.toBe("no");
+  });
+
+  it("writes an invite note from one friend's card", async () => {
+    const why = await claudeDecider.writeWhy({ plan, organizerName: "Alex", friend: { name: "Jordan", card: card({ summary: "Lives for ramen and izakayas." }) } });
+    expect(why.length).toBeGreaterThan(10);
   });
 
   it("writes a short plain-text chat line", async () => {

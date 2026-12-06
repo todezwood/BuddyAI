@@ -90,7 +90,10 @@ export function generateCandidates(opts: {
   const tz = opts.timeZone ?? TIME_ZONE;
   const slots: PlanSlot[] = [];
   const lastDay = localDayKey(opts.windowEnd, tz);
-  for (let day = localDayKey(opts.windowStart, tz), i = 0; day <= lastDay && i < 60; day = addDaysKey(day, 1), i++) {
+  // Start at the first day that could hold a slot, so a window reaching into the past doesn't
+  // spend the day budget on days already gone.
+  const earliest = new Date(Math.max(opts.windowStart.getTime(), opts.now.getTime() + MIN_LEAD_MS));
+  for (let day = localDayKey(earliest, tz), i = 0; day <= lastDay && i < 60; day = addDaysKey(day, 1), i++) {
     const start = zonedTime(day, opts.startHour, 0, tz);
     const end = new Date(start.getTime() + opts.durationMinutes * 60_000);
     if (start < opts.windowStart || end > opts.windowEnd) continue;

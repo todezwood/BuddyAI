@@ -1,9 +1,9 @@
 import type { Db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
-import { expireStale, finalize, tally } from "./coordinator";
+import { expireStale, finalize, finalizeFailed, tally } from "./coordinator";
 import type { AgentDeps } from "./deps";
 import { bid, bidFailed } from "./participant";
-import { claim, complete, fail, type Task } from "./queue";
+import { claim, complete, fail, reapExhausted, type Task } from "./queue";
 import { surface, type SurfaceKind } from "./surface";
 
 // Runs queued agent steps. Called from requests (the chat's notice poll, the cron tick, and
@@ -31,13 +31,20 @@ async function run(db: Db, deps: AgentDeps, task: Task) {
   }
 }
 
-async function gaveUp(db: Db, task: Task) {
-  if (task.kind === "bid" && task.planId && task.userId) await bidFailed(db, task.planId, task.userId);
+async function gaveUp(db: Db, deps: AgentDeps, task: Task) {
+  const payload = task.payload as Record<string, unknown>;
+  if (task.kind === "bid" && task.planId && task.userId) await bidFailed(db, task.planId, task.userId, Number(payload.round));
+  if (task.kind === "finalize" && task.planId) await finalizeFailed(db, deps, task.planId);
 }
 
 export async function drain(db: Db, deps: AgentDeps, opts: { limit?: number; deadlineMs?: number } = {}) {
   const limit = opts.limit ?? 20;
   const stopAt = Date.now() + (opts.deadlineMs ?? 8000);
+  // Tasks whose last attempt died without reporting back get the same give-up step.
+  for (const task of await reapExhausted(db, deps.now())) {
+    logError("agents", "task lease expired on final attempt", null, { task: task.id, kind: task.kind, plan: task.planId });
+    await gaveUp(db, deps, task);
+  }
   let ran = 0;
   while (ran < limit && Date.now() < stopAt) {
     const task = await claim(db, deps.now());
@@ -45,10 +52,12 @@ export async function drain(db: Db, deps: AgentDeps, opts: { limit?: number; dea
     ran++;
     try {
       await run(db, deps, task);
-      await complete(db, task.id);
+      if (!(await complete(db, task))) log("agents", "task taken over", { task: task.id, kind: task.kind });
     } catch (error) {
       logError("agents", "task failed", error, { task: task.id, kind: task.kind, plan: task.planId, attempt: task.attempts });
-      if (await fail(db, task, error, deps.now())) await gaveUp(db, task);
+      const outcome = await fail(db, task, error, deps.now());
+      if (outcome === "gave_up") await gaveUp(db, deps, task);
+      else if (outcome === "lost") log("agents", "task taken over", { task: task.id, kind: task.kind });
     }
   }
   if (ran) log("agents", "drained", { ran });
