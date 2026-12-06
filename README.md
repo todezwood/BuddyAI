@@ -96,6 +96,9 @@ renders on several threads, which is why it goes through the server.
 2. Add a PostgreSQL database (sets `DATABASE_URL`).
 3. Add Secrets: `APP_URL` (the deployment URL), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
    `SESSION_PASSWORD`, `ANTHROPIC_API_KEY`.
+   The build also reads `APP_URL` for link previews (`og:image`). If it's missing then,
+   they fall back to `https://buddy-ai-toddezwood.replit.app`, so set it for any other
+   deployment.
 4. Add `${APP_URL}/api/auth/google/callback` as a redirect URI on the Google OAuth client.
 5. Deploy. `.replit` builds with `npm run build` and starts with `npm run start`.
 
