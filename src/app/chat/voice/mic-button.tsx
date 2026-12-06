@@ -35,15 +35,15 @@ export function MicButton({
       aria-pressed={recording}
       className={`relative flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-full transition-colors disabled:opacity-40 ${
         recording
-          ? "w-20 bg-red-600 text-white"
+          ? "w-20 bg-accent text-on-accent hover:bg-accent-hover"
           : state === "speaking"
-            ? "w-12 bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
-            : "w-12 border border-neutral-300 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-900"
+            ? "w-12 bg-ink text-canvas"
+            : "w-12 border border-line-strong bg-surface text-ink hover:bg-sunken"
       }`}
     >
       {recording ? (
         <>
-          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" aria-hidden />
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-on-accent" aria-hidden />
           <span className="text-sm tabular-nums">0:{String(seconds).padStart(2, "0")}</span>
         </>
       ) : state === "speaking" ? (

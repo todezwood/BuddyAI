@@ -154,9 +154,9 @@ export function BuddyChat({
           </button>
         </form>
         {voiceEnabled && voice.ready && !voice.supported && voice.inAppBrowser ? (
-          <p className="text-center text-xs text-neutral-500">Open Buddy in Safari or Chrome to talk to it.</p>
+          <p className="text-center text-xs text-ink-muted">Open Buddy in Safari or Chrome to talk to it.</p>
         ) : voice.hint ? (
-          <p className="text-center text-xs text-neutral-500" role="status">
+          <p className="text-center text-xs text-ink-muted" role="status">
             {voice.hint}
           </p>
         ) : null}
