@@ -9,8 +9,38 @@ learns what you like, finds things you'd love to do, and checks with your friend
 see who's interested and when everyone is free. When the agents agree, you get one simple
 question: are you in? You always make the final call, and buying tickets is always up to you.
 
-Buddy is a hackathon project built for Gen Z and Millennial friend groups who'd rather go out
-than spend a week coordinating it in a group chat.
+Buddy is an early-stage prototype, built for friend groups who'd rather go out than spend a
+week coordinating it in a group chat.
+
+## Where Buddy is going
+
+Making plans today means checking a lot of places: Luma for meetups, Partiful for parties,
+Ticketmaster and Resident Advisor for shows, plus a group chat to line it all up. Each app
+only knows its own events, and none of them knows when your friends are free.
+
+The goal is for Buddy to be everyone's coordination agent across every source of events.
+Each person has one Buddy. It knows what they like, can see events wherever they're listed,
+and handles the back-and-forth with friends' Buddies. You pick the plan, and Buddy sorts out
+the rest. It shouldn't matter which site an event came from.
+
+That shapes how Buddy is built:
+
+- **Sources plug in.** Each event source turns its listings into the same event format
+  (`NormalizedEvent` in `src/lib/events/`), so the agents don't care where an event came
+  from. Luma already connects through its official MCP server. Any source with an MCP server
+  or a public API can be added the same way.
+- **Your Buddy works for you.** It plans from your private profile and your calendar, and it
+  shares only what you approve. As more sources are added, that doesn't change.
+- **People decide.** Buddies suggest and coordinate. You always say yes or no, and you always
+  buy your own tickets.
+
+## Where it stands today
+
+- **Prototype, San Francisco only**, with a small group of test accounts (Google and Spotify
+  both keep new apps limited to listed testers).
+- **Event sources:** Luma (each user connects their own account), Resident Advisor, and
+  Ticketmaster (needs an API key). Partiful and other sources are next.
+- **Taste and time:** Spotify for the artists you listen to, Google Calendar for when you're free.
 
 ## What it does
 
@@ -175,12 +205,12 @@ are never called.
 Connect Spotify in Profile (read-only: top and followed artists) and Buddy matches them
 against upcoming shows, shown as suggestions on the Calendar. Shows are pulled per city, but
 the `events` cache isn't split by city yet, so with more than one city in use a user could be
-suggested a show elsewhere. The demo uses San Francisco only.
+suggested a show elsewhere. The prototype covers San Francisco only.
 
 - **Resident Advisor** (electronic and club music): no official API. Buddy reads the
   `ra.co/graphql` endpoint that RA's own site uses, identifying itself as `BuddyBot`, at most
   once per city per day, and stops if RA refuses it. RA's terms forbid automated access
-  without written permission; this is accepted for the hackathon demo only. **Ask RA for
+  without written permission; this is accepted for the prototype only. **Ask RA for
   permission or a partner feed before any real launch.**
 - **Ticketmaster** Discovery API (official, free key) for everything else.
 
@@ -190,6 +220,6 @@ Setup:
 1. Create an app at developer.spotify.com with the Web API. Add
    `${APP_URL}/api/auth/spotify/callback` as a redirect URI. Spotify rejects `localhost`, so
    use the Replit HTTPS URL.
-2. Under **Users Management**, add each demo account's Spotify email (Development Mode allows
+2. Under **Users Management**, add each test account's Spotify email (Development Mode allows
    5 users, and the app owner needs Spotify Premium).
 3. Add Secrets `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and optionally `TICKETMASTER_API_KEY`.

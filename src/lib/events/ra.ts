@@ -3,7 +3,7 @@ import { localToUtcIso } from "./time";
 
 // Resident Advisor has no official API. ra.co's own site reads this GraphQL endpoint,
 // which robots.txt does not disallow. RA's terms (4.4) forbid automated access without
-// written permission: the user accepted that risk for the hackathon demo only. Ask RA
+// written permission: the user accepted that risk for the prototype only. Ask RA
 // for permission or a partner feed before any real launch.
 //
 // Rules: identify honestly (never a browser user-agent), no proxies or scraping
