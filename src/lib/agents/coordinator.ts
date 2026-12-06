@@ -32,7 +32,9 @@ const ROUND_TIMEOUT_MS = 10 * 60 * 1000;
 const PROPOSAL_TTL_MS = 48 * 60 * 60 * 1000;
 const LEAD_MS = 2 * 60 * 60 * 1000;
 const MAX_ACTIVE_PLANS = 3;
-const MAX_INVITES = 6;
+// Also the most friends Buddy can name at once (the chat tool and POST /api/plans), so a named
+// friend is never dropped silently.
+export const MAX_INVITES = 6;
 const DEFAULT_WINDOW_DAYS = 7;
 
 export type StartPlanInput = {
@@ -79,8 +81,18 @@ export type StartPlanResult =
   // picked from cards it's null: naming them would later reveal who said no.
   // skipped: named friends already asked about this event (the user can ask again). Never says
   // how they answered: a decline is private.
-  // alreadyPlanned: plans for this event that already include named friends left out of this one.
-  | { kind: "started"; planId: string; inviting: string[] | null; times: number; skipped: string[]; alreadyPlanned: ExistingPlan[]; matched: NameMatch[] }
+  // alreadyPlanned: plans for this event that already include friends left out of this one.
+  // alsoWorking: the organizer's Buddy is also working on one they can't see yet (no names).
+  | {
+      kind: "started";
+      planId: string;
+      inviting: string[] | null;
+      times: number;
+      skipped: string[];
+      alreadyPlanned: ExistingPlan[];
+      alsoWorking: boolean;
+      matched: NameMatch[];
+    }
   | { kind: "needs_friends" }
   // known: the organizer's friends' names, so Buddy can retry with the right spelling.
   | { kind: "unknown_friends"; names: string[]; known: string[] }
@@ -158,7 +170,7 @@ export function matchFriend<F extends { name: string }>(friends: F[], raw: strin
   const budget = typoBudget(name);
   // A typo keeps the first letter: "Gordon" is someone else, not Jordan.
   const close = budget
-    ? friends.filter((f) => first(f)[0] === name[0] && Math.min(editDistance(name, full(f)), editDistance(name, first(f))) <= budget)
+    ? friends.filter((f) => first(f).codePointAt(0) === name.codePointAt(0) && Math.min(editDistance(name, full(f)), editDistance(name, first(f))) <= budget)
     : [];
   if (close.length) return { friends: close, loose: true };
   const prefix = name.length >= 3 && !name.includes(" ") ? friends.filter((f) => first(f).startsWith(name)) : [];
@@ -208,8 +220,9 @@ function existingPlan(view: PlanView): ExistingPlan {
 //            the organizer started count whether or not they can see them yet (their own Buddy
 //            is working on it). A friend's plan counts only once the organizer can see it, and
 //            only for the people it shows them, so an invite they haven't been shown stays hidden.
-//   saidNo:  friends who said no in a finished plan the organizer started for it. Reported only
-//            as "already asked": how they answered stays private.
+//   askedSeen:   everyone asked in a finished plan the organizer started and could see. Reported
+//                only as "already asked": how they answered stays private.
+//   askedHidden: noes in a finished daily-scout plan the organizer never saw.
 async function plansForEvent(db: Db, organizerId: string, eventId: string) {
   const mine = await db
     .select({ plan: schema.plans, role: schema.planParticipants.role, humanStatus: schema.planParticipants.humanStatus })
@@ -217,7 +230,8 @@ async function plansForEvent(db: Db, organizerId: string, eventId: string) {
     .innerJoin(schema.plans, eq(schema.plans.id, schema.planParticipants.planId))
     .where(and(eq(schema.plans.eventId, eventId), eq(schema.planParticipants.userId, organizerId)));
   const inPlan = new Map<string, Set<string>>();
-  const saidNo = new Set<string>();
+  const askedSeen = new Set<string>();
+  const askedHidden = new Set<string>();
   const views = new Map<string, PlanView | null>();
   const hold = (userId: string, planId: string) => inPlan.set(userId, (inPlan.get(userId) ?? new Set()).add(planId));
   for (const { plan, role, humanStatus } of mine) {
@@ -229,9 +243,12 @@ async function plansForEvent(db: Db, organizerId: string, eventId: string) {
         // Everyone invited to a plan that's still going counts as in it, whatever they or their
         // agent answered: telling them apart would reveal who passed before anything is decided.
         if (live) hold(r.userId, plan.id);
-        // Once it's over, a no holds them back from this event; someone whose plan just ran out
-        // of time can be asked again.
-        else if (r.humanStatus === "declined" || r.interested === false) saidNo.add(r.userId);
+        // Once it's over, everyone it asked counts as asked, however they answered (or didn't):
+        // a no and a timeout must look the same. A daily-scout plan the organizer never saw
+        // holds back only its noes, and only from the agent's own picks (the friend never heard
+        // of it either, so asking them by name is a first ask).
+        else if (plan.origin === "chat" || plan.finalStart !== null) askedSeen.add(r.userId);
+        else if (r.humanStatus === "declined" || r.interested === false) askedHidden.add(r.userId);
       }
       if (live) views.set(plan.id, await getPlanView(db, plan.id, organizerId));
     } else if (live && humanStatus !== "declined") {
@@ -249,7 +266,7 @@ async function plansForEvent(db: Db, organizerId: string, eventId: string) {
     const shown = [...ids].map((id) => views.get(id)).filter((v): v is PlanView => Boolean(v));
     return { plans: shown.map(existingPlan), working: shown.length < ids.size };
   };
-  return { inPlan, saidNo, describe };
+  return { inPlan, askedSeen, askedHidden, describe };
 }
 
 export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput): Promise<StartPlanResult> {
@@ -312,7 +329,8 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
   const askAgain = Boolean(input.askAgain && namedIds);
   const existing = event ? await plansForEvent(db, input.organizerId, event.id) : null;
   const inPlan = (id: string) => Boolean(existing?.inPlan.has(id));
-  const saidNo = (id: string) => !askAgain && Boolean(existing?.saidNo.has(id));
+  const saidNo = (id: string) =>
+    !askAgain && Boolean(existing && (existing.askedSeen.has(id) || (!namedIds && existing.askedHidden.has(id))));
   const nameOf = (id: string) => firstName(friends.find((f) => f.userId === id)!.name);
   const scope = namedIds ?? friends.map((f) => f.userId);
   const heldInPlan = scope.filter(inPlan);
@@ -377,7 +395,10 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
   const picked = [...new Set(pick.invite.filter((i) => shortIds.has(i.friendId)).map((i) => shortIds.get(i.friendId)!))].slice(0, MAX_INVITES);
   if (!picked.length) {
     if (heldInPlan.length) return { kind: "already_planned", ...existing!.describe(heldInPlan), askedBefore, matched };
-    return { kind: "nobody_fits", reasons: ["agent_passed"], names: [] };
+    const reasons: NobodyReason[] = [];
+    if (heldSaidNo.length) reasons.push("asked_before");
+    if (ruledOut.length) reasons.push("cards_rule_out");
+    return { kind: "nobody_fits", reasons: [...reasons, "agent_passed"], names: askedBefore };
   }
   // Each note is written from that one friend's card alone, so nothing from another friend's
   // card can reach them. A failed note just means no note.
@@ -427,8 +448,9 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
 
   // Named friends left out because they were already asked about this event; the user can ask again.
   const skipped = heldSaidNo.filter((id) => namedIds?.includes(id)).map(nameOf);
-  // Plans for this event the user can see that already include friends left out of this one.
-  const alreadyPlanned = heldInPlan.length ? existing!.describe(heldInPlan).plans : [];
+  // Plans for this event that already include friends left out of this one: those the user can
+  // see, and whether their Buddy is also working on one they can't (no names for that one).
+  const elsewhere = heldInPlan.length ? existing!.describe(heldInPlan) : { plans: [], working: false };
   log("agents", "plan started", {
     plan: planId,
     origin: input.origin,
@@ -448,7 +470,8 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
     inviting: namedIds ? invites.map((i) => i.name) : null,
     times: candidates.length,
     skipped,
-    alreadyPlanned,
+    alreadyPlanned: elsewhere.plans,
+    alsoWorking: elsewhere.working,
     matched,
   };
 }

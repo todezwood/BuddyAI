@@ -3,7 +3,7 @@ import type { BetaTool } from "@anthropic-ai/sdk/resources/beta/messages/message
 import { z } from "zod";
 import type { Db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
-import type { ExistingPlan, NameMatch } from "./coordinator";
+import { MAX_INVITES, type ExistingPlan, type NameMatch } from "./coordinator";
 import { checkMyEvenings, listMyPlans, respondToPlan, startPlan, type StartPlanResult } from "./index";
 import { howItStarted } from "./store";
 
@@ -16,7 +16,7 @@ type Outcome = { content: string; isError?: boolean };
 
 const iso = z.iso.datetime({ offset: true });
 const PlanInput = z.object({
-  friends: z.array(z.string().trim().min(1).max(100)).max(8).optional(),
+  friends: z.array(z.string().trim().min(1).max(100)).max(MAX_INVITES).optional(),
   event_id: z.string().trim().min(1).max(200).optional(),
   activity: z.string().trim().min(1).max(120).optional(),
   after: iso.optional(),
@@ -42,7 +42,7 @@ export const PLAN_TOOLS: BetaTool[] = [
           type: "array",
           items: { type: "string" },
           description:
-            "Who to invite, named as get_friend_cards spells them (the full name is safest). Fill this whenever the user names or refers to a friend, even by nickname or misspelling, and even when a friend shares the user's own name. Empty only when the user wants you to choose.",
+            "Who to invite (at most 6), named as get_friend_cards spells them (the full name is safest). Fill this whenever the user names or refers to a friend, even by nickname or misspelling, and even when a friend shares the user's own name. Empty only when the user wants you to choose.",
         },
         event_id: { type: "string", description: "An event id from earlier search results" },
         activity: { type: "string", description: 'For a flexible plan, e.g. "dinner", "drinks", "a hike"' },
@@ -165,12 +165,16 @@ export function describeStart(result: StartPlanResult): Outcome {
         ? ` ${names(result.skipped)} ${result.skipped.length === 1 ? "was" : "were"} already asked about this event, so Buddy didn't ask again; if the user wants them asked anyway, call make_plan_with_friends with just them and ask_again: true. ${NO_GUESS}`
         : "";
       const elsewhere = result.alreadyPlanned.length ? ` There's also already a plan for this event: ${existingNote(result.alreadyPlanned)}` : "";
+      const working = result.alsoWorking
+        ? " Some friends weren't asked in this plan because your Buddy is already working on this event with them in the background; don't name anyone for that."
+        : "";
       return {
-        content: `Started plan ${result.planId}. Your agent is privately checking with ${who} about ${result.times} possible time${result.times === 1 ? "" : "s"}. Tell the user you're on it and will pop back here when something works. Don't promise it will work out, don't guess who was asked, and don't say who is or isn't free.${matchedNote(result.matched)}${skipped}${elsewhere}`,
+        content: `Started plan ${result.planId}. Your agent is privately checking with ${who} about ${result.times} possible time${result.times === 1 ? "" : "s"}. Tell the user you're on it and will pop back here when something works. Don't promise it will work out, don't guess who was asked, and don't say who is or isn't free.${matchedNote(result.matched)}${skipped}${elsewhere}${working}`,
       };
     }
     case "already_planned": {
-      const shown = result.plans.length ? `There's already a plan for this event with them, so Buddy won't start a duplicate. ${existingNote(result.plans)}` : "";
+      // "friends going" says who's in; this never claims the named friends are going.
+      const shown = result.plans.length ? `There's already a plan for this event, so Buddy won't start a duplicate. ${existingNote(result.plans)}` : "";
       const working = result.working
         ? ` ${shown ? "Your Buddy is also" : "Your Buddy is already"} working on this event with the user's friends in the background and will pop back here if a time works; don't name anyone for that one.`
         : "";

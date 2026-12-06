@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { listMyPlans, startPlan } from "@/lib/agents";
+import { MAX_INVITES } from "@/lib/agents/coordinator";
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
 import { getOnboardingStage } from "@/lib/profile/store";
 
 const Body = z.object({
-  friends: z.array(z.string().trim().min(1).max(100)).max(8).optional(),
+  friends: z.array(z.string().trim().min(1).max(100)).max(MAX_INVITES).optional(),
   eventId: z.string().trim().min(1).max(200).optional(),
   activity: z.string().trim().min(1).max(120).optional(),
   after: z.iso.datetime({ offset: true }).optional(),

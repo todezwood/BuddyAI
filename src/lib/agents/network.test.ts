@@ -552,6 +552,71 @@ describe("agent network: truthful starts", () => {
     });
   });
 
+  it("can't tell a friend who said no from one who never answered", async () => {
+    const { db, alex, jordan, sam } = await network();
+    await addConcert(db);
+    // Jordan's agent passes; Sam's never answers (its bid fails for good).
+    const { decider } = fakeDecider({
+      screen: (input) =>
+        input.userName === "Jordan"
+          ? { interested: false, declineReason: "not_interested", slots: [] }
+          : { interested: true, declineReason: null, slots: input.slots.map((s) => ({ slotId: s.slotId, pref: "ok" as const })) },
+    });
+    const { deps } = makeDeps({ decider, now: NOW });
+    const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan", "Sam"] });
+    const planId = (started as { planId: string }).planId;
+    const { bid, bidFailed } = await import("./participant");
+    await bid(db, deps, planId, jordan, 1);
+    await bidFailed(db, planId, sam, 1);
+    await settle(db, deps);
+    expect((await listMyPlans(db, alex))[0].status).toBe("expired");
+
+    const again = (name: string) => startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: [name] });
+    expect(await again("Jordan")).toEqual({ kind: "nobody_fits", reasons: ["asked_before"], names: ["Jordan"] });
+    expect(await again("Sam")).toEqual({ kind: "nobody_fits", reasons: ["asked_before"], names: ["Sam"] });
+  });
+
+  it("keeps the earlier reasons when the agent passes on the rest", async () => {
+    const { db, alex } = await network({ cards: { sam: card({ notInto: ["EDM"] }) } });
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    decider.pickFriends = async () => ({ invite: [] });
+    const { deps } = makeDeps({ decider, now: NOW });
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" })).toEqual({
+      kind: "nobody_fits",
+      reasons: ["cards_rule_out", "agent_passed"],
+      names: [],
+    });
+  });
+
+  it("explains a named friend held by background work, without naming anyone in it", async () => {
+    const { db, alex, sam } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+    const { describeStart } = await import("./chat-tools");
+    // Alex's scout is quietly asking Jordan only.
+    await startPlan(db, deps, { organizerId: alex, origin: "scout", eventRef: "tm:calvin" });
+    await db.delete(schema.planParticipants).where(eq(schema.planParticipants.userId, sam));
+    const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan", "Sam"] });
+    expect(started).toMatchObject({ kind: "started", inviting: ["Sam"], alreadyPlanned: [], alsoWorking: true });
+    expect(describeStart(started).content).toMatch(/already working on this event with them in the background/);
+  });
+
+  it("never takes a different first character for a typo, whatever the script", async () => {
+    const { matchFriend } = await import("./coordinator");
+    expect(matchFriend([{ name: "𠀀田太郎" }], "𠀁田太郎").friends).toEqual([]);
+    expect(matchFriend([{ name: "Jarmar Ledesma" }], "Jamar").friends).toHaveLength(1);
+  });
+
+  it("refuses more names than Buddy can invite at once, instead of dropping some", async () => {
+    const { runPlanTool } = await import("./chat-tools");
+    const { db } = await network();
+    const user = { id: "00000000-0000-0000-0000-000000000000", name: "Alex", city: "SF" };
+    const out = await runPlanTool(db, user, "make_plan_with_friends", { activity: "Dinner", friends: ["a", "b", "c", "d", "e", "f", "g"] });
+    expect(out).toMatchObject({ isError: true });
+  });
+
   it("words each reason for Buddy without blaming the wrong thing", async () => {
     const { describeStart } = await import("./chat-tools");
     const text = (reasons: ("asked_before" | "cards_rule_out" | "agent_passed")[], names: string[] = []) =>
