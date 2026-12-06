@@ -67,14 +67,8 @@ export async function POST(request: Request) {
           if (!stored) log("chat", "round not stored, conversation was erased", { user: user.id });
         }
         if (result.kind === "partial") {
+          // The engine already told the person, in a note stored with the round.
           log("chat", "round cut short, kept its tool calls", { user: user.id, reason: result.reason });
-          emit({
-            type: "error",
-            text:
-              result.reason === "refusal"
-                ? "Sorry, I can't help with the rest of that. Anything I already did above still stands."
-                : "I got cut off there, but anything I already did above still stands. Ask me what's next.",
-          });
         } else if (result.kind === "discard") {
           log("chat", "round discarded", { user: user.id, reason: result.reason });
           emit({

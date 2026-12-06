@@ -55,7 +55,11 @@ describe("runChatRound", () => {
     expect(toolRuns).toEqual(["make_plan_with_friends"]);
     expect(result.kind).toBe("partial");
     // The user's message, the context, the tool call and its result: a retry sees the plan.
-    expect(result.kind === "partial" && result.turns.map((t) => t.role)).toEqual(["user", "system", "assistant", "user"]);
+    expect(result.kind === "partial" && result.turns.map((t) => t.role)).toEqual(["user", "system", "assistant", "user", "assistant"]);
+    // Ends with Buddy's note, stored so it's still there after a reload.
+    expect(result.kind === "partial" && result.turns.at(-1)!.content).toEqual([
+      { type: "text", text: expect.stringContaining("still stands") },
+    ]);
   });
 
   it("keeps them when a later step is cut off too", async () => {

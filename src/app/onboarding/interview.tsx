@@ -22,6 +22,12 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
       ...(text ? [{ role: "user" as const, text }] : []),
       { role: "assistant" as const, text: "" },
     ]);
+    // The server didn't take the answer: take it back out (so it doesn't count toward Finish),
+    // put it back in the box, and show why.
+    const refused = (message: string) => {
+      setLines((prev) => [...prev.slice(0, text ? -2 : -1), { role: "assistant", text: message }]);
+      if (text) setDraft((current) => current || text);
+    };
     try {
       const res = await fetch("/api/onboarding/chat", {
         method: "POST",
@@ -30,8 +36,7 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
       });
       if (res.status === 429) {
         // The usage limit's message is written for the user.
-        const message = await res.text();
-        setLines((prev) => [...prev.slice(0, -1), { role: "assistant", text: message }]);
+        refused(await res.text());
         return;
       }
       if (!res.ok || !res.body) throw new Error(await res.text());
@@ -45,10 +50,7 @@ export function Interview({ initialLines }: { initialLines: ChatLine[] }) {
         });
       }
     } catch {
-      setLines((prev) => [
-        ...prev.slice(0, -1),
-        { role: "assistant", text: "I couldn't reach Buddy. Please try that again." },
-      ]);
+      refused("I couldn't reach Buddy. Please try that again.");
     } finally {
       setBusy(false);
     }

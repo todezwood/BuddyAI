@@ -77,6 +77,17 @@ export async function runChatRound(opts: {
 
   // Every turn after the user's message and context is a complete tool call and its result.
   const toolsRan = () => turns.length > 2;
+  // Ends a round whose tools ran but whose reply didn't finish. The note is stored as Buddy's
+  // reply, so it's still there after a reload, and the next message sees it after the tool results.
+  const partial = (reason: string): RoundResult => {
+    const note =
+      reason === "refusal"
+        ? "Sorry, I can't help with the rest of that. Anything I already did above still stands."
+        : "I got cut off there, but anything I already did above still stands. Ask me what's next.";
+    emit({ type: "text", text: `\n\n${note}` });
+    turns.push({ role: "assistant", content: [{ type: "text", text: note }] });
+    return { kind: "partial", reason, turns };
+  };
 
   for (let step = 0; step < MAX_STEPS; step++) {
     let message;
@@ -85,7 +96,7 @@ export async function runChatRound(opts: {
     } catch (error) {
       if (!toolsRan()) throw error;
       logError("chat", "step failed after tools ran, keeping them", error, { user: user.id, step });
-      return { kind: "partial", reason: "error", turns };
+      return partial("error");
     }
     log("chat", "step", {
       user: user.id,
@@ -100,12 +111,12 @@ export async function runChatRound(opts: {
 
     // A refusal can cut a tool call off mid-input; never run that turn's tools.
     if (message.stop_reason === "refusal") {
-      return toolsRan() ? { kind: "partial", reason: "refusal", turns } : { kind: "discard", reason: "refusal" };
+      return toolsRan() ? partial("refusal") : { kind: "discard", reason: "refusal" };
     }
 
     // Cut off mid-reply or mid tool call: don't store a half answer.
     if (message.stop_reason === "max_tokens") {
-      return toolsRan() ? { kind: "partial", reason: "max_tokens", turns } : { kind: "discard", reason: "max_tokens" };
+      return toolsRan() ? partial("max_tokens") : { kind: "discard", reason: "max_tokens" };
     }
     const toolUses = message.content.filter((b): b is BetaToolUseBlock => b.type === "tool_use");
 
