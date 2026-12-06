@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
-import { createTestDb, schema } from "./index";
+import { eq, sql } from "drizzle-orm";
+import { createTestDb, expectedColumns, findMissingSchema, schema } from "./index";
 
 describe("database schema", () => {
   it("applies migrations and stores users, profiles, cards and connections", async () => {
@@ -36,5 +36,21 @@ describe("database schema", () => {
     const db = await createTestDb();
     await db.insert(schema.users).values({ email: "a@example.com", name: "A" });
     await expect(db.insert(schema.users).values({ email: "a@example.com", name: "A2" })).rejects.toThrow();
+  });
+});
+
+describe("findMissingSchema", () => {
+  it("finds nothing missing after the migrations run", async () => {
+    const db = await createTestDb();
+    expect(expectedColumns().length).toBeGreaterThan(5);
+    expect(await findMissingSchema(db)).toEqual([]);
+  });
+
+  // What happened on prod: the journal said a migration was applied, but its table was gone.
+  it("names tables and columns the database lacks", async () => {
+    const db = await createTestDb();
+    await db.execute(sql`drop table spotify_connections cascade`);
+    await db.execute(sql`alter table users drop column picture_url`);
+    expect(await findMissingSchema(db)).toEqual(["users.picture_url", "spotify_connections"]);
   });
 });
