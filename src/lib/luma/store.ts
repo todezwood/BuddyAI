@@ -39,3 +39,12 @@ export async function getLumaConnection(db: Db, userId: string) {
 export async function deleteLumaConnection(db: Db, userId: string) {
   await db.delete(schema.lumaConnections).where(eq(schema.lumaConnections.userId, userId));
 }
+
+// Without a refresh token, an expired access token can't be renewed: only then does the user
+// have to connect Luma again.
+export function lumaNeedsReconnect(
+  conn: { refreshToken: string | null; expiresAt: Date | null },
+  now = new Date(),
+): boolean {
+  return !conn.refreshToken && conn.expiresAt !== null && conn.expiresAt.getTime() < now.getTime();
+}

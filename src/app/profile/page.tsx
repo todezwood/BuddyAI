@@ -6,7 +6,7 @@ import { DEFAULT_TZ } from "@/lib/calendar/dates";
 import { db } from "@/lib/db";
 import { getMusicSourceStatus, type SourceStatus } from "@/lib/events/ingest";
 import { SOURCE_NAMES } from "@/lib/events/types";
-import { getLumaConnection } from "@/lib/luma/store";
+import { getLumaConnection, lumaNeedsReconnect } from "@/lib/luma/store";
 import { loadMusicTaste } from "@/lib/music/service";
 import type { TasteArtist } from "@/lib/music/taste";
 import { getOwnCard } from "@/lib/profile/store";
@@ -56,6 +56,7 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
     .filter((n): n is string => n !== null);
 
   const [own, luma] = await Promise.all([getOwnCard(db, user.id), getLumaConnection(db, user.id)]);
+  const lumaExpired = luma ? lumaNeedsReconnect(luma) : false;
 
   return (
     <>
@@ -122,13 +123,15 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
           <AppRow
             name="Luma"
             detail="Ask Buddy in Chat and it searches public Luma events for you. Events you register for usually reach your Calendar through Luma&apos;s Google Calendar invite."
-            status={luma ? "connected" : "off"}
+            status={lumaExpired ? "reconnect" : luma ? "connected" : "off"}
           >
             {luma ? (
               <div className="flex items-center gap-3 text-sm">
-                <a href="/api/auth/luma" className="underline">
-                  Reconnect
-                </a>
+                {lumaExpired && (
+                  <a href="/api/auth/luma" className="underline">
+                    Reconnect
+                  </a>
+                )}
                 <form action={disconnectLuma}>
                   <button className="text-neutral-500 underline">Disconnect</button>
                 </form>
