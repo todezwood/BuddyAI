@@ -163,6 +163,41 @@ describe("agent network: a flexible plan", () => {
     });
   });
 
+  it("won't invite a friend to the same event twice on its own, but does when the user insists", async () => {
+    const { db, alex, jordan, sam } = await network();
+    await addConcert(db);
+    const { decider, calls } = fakeDecider({
+      // Jordan's agent says no to the concert.
+      screen: (input) =>
+        input.userName === "Jordan"
+          ? { interested: false, declineReason: "not_interested", slots: [] }
+          : { interested: true, declineReason: null, slots: input.slots.map((s) => ({ slotId: s.slotId, pref: "ok" as const })) },
+    });
+    const { deps } = makeDeps({ decider, now: NOW });
+    const start = (friendNames: string[], askAgain?: boolean) =>
+      startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames, askAgain });
+
+    expect(await start(["Jordan"])).toMatchObject({ kind: "started", inviting: ["Jordan"], skipped: [] });
+    await settle(db, deps);
+
+    // Jordan already said no: left out (and reported as skipped, without a reason).
+    expect(await start(["Jordan", "Sam"])).toMatchObject({ kind: "started", inviting: ["Sam"], skipped: ["Jordan"] });
+    expect(await start(["Jordan"])).toEqual({ kind: "nobody_fits" });
+
+    // Sam is in a live plan for this event: never a duplicate, even when asked.
+    expect(await start(["Sam"], true)).toEqual({ kind: "already_planned" });
+
+    // The user insists on Jordan: invited again, with no model veto.
+    const picks = calls.pick.length;
+    const again = await start(["Jordan"], true);
+    expect(again).toMatchObject({ kind: "started", inviting: ["Jordan"], skipped: [] });
+    expect(calls.pick).toHaveLength(picks);
+    if (again.kind !== "started") throw new Error("not started");
+    const invitees = await db.select().from(schema.planParticipants).where(eq(schema.planParticipants.planId, again.planId));
+    expect(invitees.filter((p) => p.role === "invitee").map((p) => p.userId)).toEqual([jordan]);
+    expect(invitees.some((p) => p.userId === sam)).toBe(false);
+  });
+
   it("re-runs on 'another time' and expires quietly when nothing is left", async () => {
     const { db, alex, jordan } = await network();
     const { decider } = fakeDecider();

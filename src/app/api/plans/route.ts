@@ -12,6 +12,8 @@ const Body = z.object({
   after: z.iso.datetime({ offset: true }).optional(),
   before: z.iso.datetime({ offset: true }).optional(),
   startHour: z.number().int().min(6).max(23).optional(),
+  // Invite the named friends even if they said no to this event before.
+  askAgain: z.boolean().optional(),
 });
 
 // The signed-in user's plans, as they're allowed to see them.
@@ -41,6 +43,7 @@ export async function POST(request: Request) {
       windowStart: body.data.after ? new Date(body.data.after) : null,
       windowEnd: body.data.before ? new Date(body.data.before) : null,
       startHour: body.data.startHour,
+      askAgain: Boolean(body.data.askAgain && body.data.friends?.length),
     });
     return Response.json(result);
   } catch (error) {
