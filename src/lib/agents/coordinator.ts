@@ -353,7 +353,8 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
     if (ruledOut.length) reasons.push("cards_rule_out");
     return { kind: "nobody_fits", reasons, names: askedBefore };
   }
-  // After the checks above, so a plan that already exists is reported even at the cap.
+  // After the checks above, so when everyone asked for is already in a plan, that plan is
+  // reported even at the cap. If some could still be asked, the cap wins: nothing new starts.
   if ((await activePlanCount(db, input.organizerId)) >= MAX_ACTIVE_PLANS) return { kind: "too_many_active" };
 
   let candidates: PlanSlot[];
