@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { PlanView } from "@/lib/agents/store";
+import { BuddyAvatar, type BuddyPose } from "../_components/buddy-avatar";
 import { formatPrice, SOURCE_NAMES } from "../_components/format";
 import type { PlacedNotice } from "./use-plan-notices";
 
@@ -15,12 +16,24 @@ const STATUS_LABEL: Record<PlanView["status"], string | null> = {
   expired: "Didn't come together",
 };
 
+// Buddy's face on a notice: a time to answer → found, locked in → happy, anything else → idle.
+const POSE: Record<PlanView["status"], BuddyPose> = {
+  working: "idle",
+  proposed: "found",
+  confirmed: "happy",
+  cancelled: "idle",
+  expired: "idle",
+};
+
 // One thing Buddy surfaced about a plan with friends. The latest notice for a plan carries the
 // plan card with its buttons; earlier ones are just Buddy's words.
 export function PlanNotice({ notice, withCard, onPlan }: { notice: PlacedNotice; withCard: boolean; onPlan: (plan: PlanView) => void }) {
   return (
     <>
-      <p className="w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-neutral-100 px-4 py-3 dark:bg-neutral-900">{notice.text}</p>
+      <div className="flex max-w-[85%] items-start gap-2">
+        <BuddyAvatar pose={POSE[notice.plan?.status ?? "working"]} size={28} className="mt-1" />
+        <p className="w-fit animate-pop-in whitespace-pre-wrap rounded-bubble rounded-tl-md bg-sunken px-4 py-3">{notice.text}</p>
+      </div>
       {withCard && notice.plan ? <PlanCard plan={notice.plan} onPlan={onPlan} /> : null}
     </>
   );
@@ -76,7 +89,7 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
   }
 
   return (
-    <div className="flex max-w-[85%] flex-col gap-3 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
+    <div className="ml-9 flex max-w-[85%] animate-pop-in flex-col gap-3 rounded-card border border-line bg-surface p-4">
       <div className="flex gap-4">
         {plan.event?.coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -84,14 +97,14 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
         ) : null}
         <div className="flex min-w-0 flex-col gap-1">
           <p className="font-medium">{plan.event?.title ?? plan.title}</p>
-          <p className="text-sm text-neutral-500">
+          <p className="text-sm text-ink-muted">
             {[plan.when, plan.event?.venue, price].filter(Boolean).join(" · ")}
           </p>
           {plan.others.length ? (
-            <p className="text-sm text-neutral-500">With {plan.others.join(", ")}</p>
+            <p className="text-sm text-ink-muted">With {plan.others.join(", ")}</p>
           ) : null}
           {plan.event ? (
-            <a href={plan.event.url} target="_blank" rel="noreferrer" className="w-fit text-sm underline">
+            <a href={plan.event.url} target="_blank" rel="noreferrer" className="w-fit text-sm text-accent-deep underline underline-offset-2">
               {SOURCE_NAMES[plan.event.source] ?? "Details"} ↗
             </a>
           ) : null}
@@ -99,7 +112,7 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
       </div>
 
       {plan.why && plan.role === "invitee" ? (
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p className="text-sm text-ink-muted">
           {plan.organizerName}&apos;s Buddy: “{plan.why}”
         </p>
       ) : null}
@@ -109,14 +122,14 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
           <button
             disabled={busy}
             onClick={() => respond("accept")}
-            className="rounded-full bg-neutral-900 px-4 py-2 text-sm text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+            className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover active:scale-[0.97] disabled:opacity-40"
           >
             Count me in
           </button>
           <button
             disabled={busy}
             onClick={() => respond("decline")}
-            className="rounded-full border border-neutral-300 px-4 py-2 text-sm disabled:opacity-40 dark:border-neutral-700"
+            className="rounded-full border border-line-strong bg-surface px-4 py-2 text-sm transition hover:bg-sunken active:scale-[0.97] disabled:opacity-40"
           >
             Not this time
           </button>
@@ -124,14 +137,14 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
             <button
               disabled={busy}
               onClick={() => respond("another_time")}
-              className="rounded-full border border-neutral-300 px-4 py-2 text-sm disabled:opacity-40 dark:border-neutral-700"
+              className="rounded-full border border-line-strong bg-surface px-4 py-2 text-sm transition hover:bg-sunken active:scale-[0.97] disabled:opacity-40"
             >
               Another time
             </button>
           ) : null}
         </div>
       ) : (
-        <p className="text-sm text-neutral-500">
+        <p className="text-sm text-ink-muted">
           {plan.myStatus === "declined"
             ? "You passed on this one."
             : !plan.attending && (plan.status === "proposed" || plan.status === "confirmed")
@@ -142,13 +155,13 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
                 : status}
         </p>
       )}
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
 
-      <button onClick={toggleThread} className="w-fit text-xs text-neutral-500 underline">
+      <button onClick={toggleThread} className="w-fit text-xs text-ink-muted underline underline-offset-2">
         {open ? "Hide" : "See how we worked this out"}
       </button>
       {open ? (
-        <ol className="flex flex-col gap-1 border-l border-neutral-200 pl-3 text-xs text-neutral-500 dark:border-neutral-800">
+        <ol className="flex flex-col gap-1 border-l-2 border-line pl-3 text-xs text-ink-muted">
           {threadError ? (
             <li>
               Couldn&apos;t load this.{" "}
@@ -161,7 +174,7 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
           ) : null}
           {steps?.map((s, i) => (
             <li key={i}>
-              <span className="font-medium text-neutral-700 dark:text-neutral-300">{s.who}:</span> {s.text}
+              <span className="font-medium text-ink">{s.who}:</span> {s.text}
             </li>
           ))}
         </ol>
