@@ -137,6 +137,11 @@
   --color-friend-sky-tint: #e2f0ff;
   --color-friend-mint-tint: #e1f6eb;
   --color-friend-lilac-tint: #eee8ff;
+  /* Outlines for small pastel markers (calendar dots): 3:1 on surface and sunken. */
+  --color-friend-butter-deep: #b07e00;
+  --color-friend-sky-deep: #3586d6;
+  --color-friend-mint-deep: #368e66;
+  --color-friend-lilac-deep: #8467db;
 
   /* Status (text on canvas or surface) */
   --color-success: #2e7d4f;

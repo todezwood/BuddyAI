@@ -21,13 +21,13 @@ export const KIND_STYLES: Record<CalendarItem["kind"], { dot: string; chip: stri
   },
   plan: {
     label: "Buddy plan",
-    dot: "bg-friend-mint",
+    dot: "border border-friend-mint-deep bg-friend-mint",
     chip: "bg-friend-mint text-ink",
     card: "border border-friend-mint bg-friend-mint-tint",
   },
   suggested: {
     label: "Suggested",
-    dot: "border border-friend-lilac bg-friend-lilac-tint",
+    dot: "border border-friend-lilac-deep bg-friend-lilac-tint",
     chip: "border border-dashed border-friend-lilac bg-friend-lilac-tint text-ink",
     card: "border border-dashed border-friend-lilac bg-friend-lilac-tint",
   },

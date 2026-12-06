@@ -84,7 +84,7 @@ export function MonthGrid({
               {/* Phones: one dot per kind */}
               <span className="flex justify-center gap-1 sm:hidden">
                 {kinds.map((k) => (
-                  <span key={k} className={`h-1.5 w-1.5 rounded-full ${KIND_STYLES[k].dot}`} />
+                  <span key={k} className={`h-2 w-2 rounded-full ${KIND_STYLES[k].dot}`} />
                 ))}
               </span>
               {/* Wider screens: the first two titles */}

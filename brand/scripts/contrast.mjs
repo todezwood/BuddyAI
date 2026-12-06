@@ -40,6 +40,11 @@ export const palette = {
   skyTint: "#E2F0FF",
   mintTint: "#E1F6EB",
   lilacTint: "#EEE8FF",
+  // Outlines for small pastel markers, which must reach 3:1 (UI)
+  butterDeep: "#B07E00",
+  skyDeep: "#3586D6",
+  mintDeep: "#368E66",
+  lilacDeep: "#8467DB",
 
   // Status (text on cream/white)
   success: "#2E7D4F",
@@ -98,6 +103,12 @@ export const pairs = [
   ["line", "canvas", "ui", false, "Hairline — decorative only, never a field border"],
   ["surface", "canvas", "ui", false, "White card on cream — needs a border or shadow"],
   ["mocha", "canvas", "text", false, "Mocha text — DON'T"],
+  ["mint", "surface", "ui", false, "Pastel dot with no outline — DON'T (use the -deep outline)"],
+  ...["butterDeep", "skyDeep", "mintDeep", "lilacDeep"].flatMap((deep) => [
+    [deep, "surface", "ui", true, "Pastel marker outline on a card / calendar cell"],
+    [deep, "sunken", "ui", true, "Pastel marker outline on a selected cell"],
+    [deep, "canvas", "ui", true, "Pastel marker outline on the page"],
+  ]),
 ];
 
 function lum(hex) {
