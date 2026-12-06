@@ -1,10 +1,17 @@
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { schema, type Db } from "@/lib/db";
-import type { MusicEvent } from "./types";
+import type { EventCard } from "@/lib/chat/types";
+import type { MusicEvent, NormalizedEvent } from "./types";
 
 type FetchSource = "resident_advisor" | "ticketmaster";
 
 export async function upsertMusicEvents(db: Db, events: MusicEvent[]) {
+  await upsertEvents(db, events);
+}
+
+// Events found by any source (music feeds, the chat agent's Luma searches), keyed by
+// externalId so pitches and invitations can refer to them.
+export async function upsertEvents(db: Db, events: (NormalizedEvent & { lineup?: string[] })[]) {
   if (!events.length) return;
   const rows = events.map((e) => ({
     source: e.source,
@@ -19,7 +26,7 @@ export async function upsertMusicEvents(db: Db, events: MusicEvent[]) {
     priceCents: e.priceCents,
     coverUrl: e.coverUrl,
     tags: e.tags,
-    lineup: e.lineup,
+    lineup: e.lineup ?? [],
     soldOut: e.soldOut,
   }));
   // Chunk to keep each statement's parameter count reasonable.
@@ -43,6 +50,32 @@ export async function upsertMusicEvents(db: Db, events: MusicEvent[]) {
         },
       });
   }
+}
+
+// Display data for events the agent chose to show, in the order asked for. Unknown ids are skipped.
+export async function getEventCards(db: Db, externalIds: string[]): Promise<EventCard[]> {
+  if (!externalIds.length) return [];
+  const rows = await db.select().from(schema.events).where(inArray(schema.events.externalId, externalIds));
+  const byId = new Map(rows.map((r) => [r.externalId, r]));
+  return externalIds.flatMap((id) => {
+    const r = byId.get(id);
+    if (!r) return [];
+    return [
+      {
+        id: r.externalId,
+        source: r.source,
+        title: r.title,
+        url: r.url,
+        startAt: r.startAt.toISOString(),
+        timezone: r.timezone,
+        venue: r.venue,
+        neighborhood: r.neighborhood,
+        priceCents: r.priceCents,
+        soldOut: r.soldOut,
+        coverUrl: r.coverUrl,
+      },
+    ];
+  });
 }
 
 export async function getUpcomingMusicEvents(db: Db, from: Date, to: Date): Promise<MusicEvent[]> {

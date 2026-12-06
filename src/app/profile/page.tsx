@@ -27,7 +27,7 @@ const NOTICES: Record<"spotify" | "luma", Record<string, string>> = {
     error: "Something went wrong talking to Spotify. Please try again.",
   },
   luma: {
-    connected: "Luma is connected. Your Buddy can now search Luma for events.",
+    connected: "Luma is connected. Ask your Buddy in Chat and it will search Luma for you.",
     denied: "Luma wasn't connected. You can try again any time.",
     invalid_state: "That Luma sign-in expired. Please try again.",
     error: "Something went wrong connecting Luma. Please try again.",
@@ -121,7 +121,7 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
           </Suspense>
           <AppRow
             name="Luma"
-            detail="Buddy searches public Luma events for you. Events you register for usually reach your Calendar through Luma&apos;s Google Calendar invite."
+            detail="Ask Buddy in Chat and it searches public Luma events for you. Events you register for usually reach your Calendar through Luma&apos;s Google Calendar invite."
             status={luma ? "connected" : "off"}
           >
             {luma ? (

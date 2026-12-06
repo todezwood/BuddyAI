@@ -40,9 +40,24 @@ export async function updateSpotifyRefreshToken(db: Db, userId: string, connecte
 }
 
 // Disconnecting forgets the token and the listening snapshot.
-export async function deleteSpotifyData(db: Db, userId: string) {
-  await db.delete(schema.spotifyConnections).where(eq(schema.spotifyConnections.userId, userId));
+// With `onlyIfRefreshToken`, deletes only while that token is still the stored one, so a lookup
+// whose token was rejected can't remove a connection another lookup just refreshed. Returns
+// whether the connection was deleted.
+export async function deleteSpotifyData(db: Db, userId: string, { onlyIfRefreshToken }: { onlyIfRefreshToken?: string } = {}) {
+  const deleted = await db
+    .delete(schema.spotifyConnections)
+    .where(
+      onlyIfRefreshToken === undefined
+        ? eq(schema.spotifyConnections.userId, userId)
+        : and(
+            eq(schema.spotifyConnections.userId, userId),
+            eq(schema.spotifyConnections.refreshToken, onlyIfRefreshToken),
+          ),
+    )
+    .returning({ userId: schema.spotifyConnections.userId });
+  if (onlyIfRefreshToken !== undefined && deleted.length === 0) return false;
   await db.delete(schema.musicTaste).where(eq(schema.musicTaste.userId, userId));
+  return true;
 }
 
 // Forget one specific connection, holding the exact token Spotify just rejected. If the user

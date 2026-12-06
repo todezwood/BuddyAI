@@ -1,3 +1,4 @@
+import type { LumaEvent } from "@/lib/luma/mcp";
 import type { NormalizedEvent } from "./types";
 import fixture from "../../../data/fixtures/luma-sf.json";
 
@@ -39,6 +40,28 @@ export function normalizeLumaEntry(entry: LumaSearchEntry, tags: string[] = []):
     priceCents: ticket?.is_free ? 0 : (ticket?.price?.cents ?? null),
     soldOut: Boolean(ticket?.is_sold_out),
     coverUrl: entry.cover_url ?? null,
+    tags,
+  };
+}
+
+// An event from the live Luma MCP `search_events` tool (src/lib/luma/mcp.ts), whose address
+// fields differ from the older captured shape above.
+export function normalizeLumaSearchEvent(event: LumaEvent, tags: string[] = []): NormalizedEvent {
+  const geo = event.geo_address_info;
+  const ticket = event.ticket_info;
+  return {
+    source: "luma",
+    externalId: `luma:${event.api_id}`,
+    title: event.name,
+    url: event.url,
+    startAt: event.start_at,
+    endAt: event.end_at ?? null,
+    timezone: event.timezone ?? null,
+    venue: geo?.full_address ?? geo?.short_address ?? null,
+    neighborhood: geo?.sublocality ?? null,
+    priceCents: ticket?.is_free ? 0 : (ticket?.price?.cents ?? null),
+    soldOut: Boolean(ticket?.is_sold_out),
+    coverUrl: event.cover_url ?? null,
     tags,
   };
 }

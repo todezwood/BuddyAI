@@ -92,11 +92,10 @@ Code: `src/lib/calendar/` (`merge.ts` is pure and unit-tested).
 
 ### Luma
 
-Each user clicks **Connect Luma** in Profile and signs in to Luma. Connecting only lists the
-tools Luma offers (logged as `[luma] connected tools=…`); nothing in the app searches Luma
-yet. Chat with Buddy will call `searchLumaEvents`, which uses only Luma's read-only
-`search_events` tool on the official MCP server (`https://mcp.luma.com`,
-`src/lib/luma/mcp.ts`). Luma's write tools are never called.
+Each user clicks **Connect Luma** in Profile and signs in to Luma. Buddy searches Luma when
+you ask it to in Chat: `searchLumaEvents` calls only Luma's read-only `search_events` tool on
+the official MCP server (`https://mcp.luma.com`, `src/lib/luma/mcp.ts`). Luma's write tools
+are never called.
 
 - Luma has no client registration. Buddy's `client_id` is the URL
   `${APP_URL}/oauth/luma-client.json`, a JSON document Luma fetches during sign-in, so

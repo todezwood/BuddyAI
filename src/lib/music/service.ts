@@ -22,7 +22,11 @@ export type TasteState =
   | { status: "ok"; taste: { artists: TasteArtist[]; fetchedAt: Date } };
 
 // Returns the user's Spotify artists, re-reading Spotify at most once a day.
-export async function loadMusicTaste(db: Db, userId: string, { force = false } = {}): Promise<TasteState> {
+export async function loadMusicTaste(
+  db: Db,
+  userId: string,
+  { force = false, retried = false } = {},
+): Promise<TasteState> {
   const connection = await getSpotifyConnection(db, userId);
   if (!connection) return { status: "not_connected" };
 
@@ -37,7 +41,11 @@ export async function loadMusicTaste(db: Db, userId: string, { force = false } =
     // this read may save its result, or a disconnected account would get its artists back.
     const current = await getSpotifyConnection(db, userId);
     if (!current || current.connectedAt.getTime() !== connection.connectedAt.getTime()) {
-      return current ? loadMusicTaste(db, userId, { force }) : { status: "not_connected" };
+      if (!current) return { status: "not_connected" };
+      // The user reconnected: read with the new connection (once), never return these artists.
+      if (!retried) return loadMusicTaste(db, userId, { force, retried: true });
+      const latest = await getMusicTaste(db, userId);
+      return latest ? { status: "ok", taste: latest } : { status: "not_connected" };
     }
     if (refreshToken !== connection.refreshToken) {
       await updateSpotifyRefreshToken(db, userId, connection.connectedAt, refreshToken);
@@ -47,9 +55,12 @@ export async function loadMusicTaste(db: Db, userId: string, { force = false } =
   } catch (error) {
     if (error instanceof SpotifyReconnectNeeded) {
       // Forget only the connection and token Spotify rejected. If the user reconnected, or a
-      // parallel refresh saved a rotated token, keep that and read with it instead.
-      if (await deleteSpotifyConnectionIfCurrent(db, userId, connection.connectedAt, connection.refreshToken)) return { status: "reconnect" };
-      return loadMusicTaste(db, userId, { force });
+      // parallel refresh saved a rotated token, keep that and read again with it (once).
+      if (await deleteSpotifyConnectionIfCurrent(db, userId, connection.connectedAt, connection.refreshToken)) {
+        return { status: "reconnect" };
+      }
+      if (!retried) return loadMusicTaste(db, userId, { force, retried: true });
+      return cached ? { status: "ok", taste: cached } : { status: "reconnect" };
     }
     if (error instanceof SpotifyNotAllowlisted) return { status: "not_allowlisted" };
     // Spotify hiccup: keep showing yesterday's artists if we have them.
