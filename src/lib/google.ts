@@ -27,13 +27,24 @@ function requireEnv(name: string) {
   return value;
 }
 
+// Aborts everything one client sends once `ms` have passed. Not a timeout error on purpose: the
+// library retries a timed-out token request twice, each with a fresh timeout, but never retries
+// a request the caller aborted.
+function deadline(ms: number) {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new Error(`Google didn't answer within ${ms / 1000}s`)), ms).unref?.();
+  return controller.signal;
+}
+
+// Make a new client for each sign-in or token refresh: its deadline starts when it's made.
 export function createOAuthClient() {
   return new OAuth2Client({
     clientId: requireEnv("GOOGLE_CLIENT_ID"),
     clientSecret: requireEnv("GOOGLE_CLIENT_SECRET"),
     redirectUri: `${appUrl()}/api/auth/google/callback`,
-    // Token refreshes and code exchanges have no timeout by default.
-    transporterOptions: { timeout: GOOGLE_TIMEOUT_MS },
+    // Token refreshes and code exchanges have no timeout by default. The per-request timeout
+    // stops one attempt; the deadline bounds all of them, retries included.
+    transporterOptions: { timeout: GOOGLE_TIMEOUT_MS, signal: deadline(GOOGLE_TIMEOUT_MS) },
   });
 }
 
