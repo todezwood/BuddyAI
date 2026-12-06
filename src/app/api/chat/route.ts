@@ -13,6 +13,10 @@ const Body = z.object({ text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS) })
 // One round of chatting with Buddy. The client sends only its new message; history always comes
 // from the database. Streams newline-delimited JSON frames (see ChatFrame), then stores the
 // whole round in one append, and only if the round completed.
+//
+// If the page goes away mid-reply (refresh, another tab), the round still finishes and is stored,
+// so the question isn't lost: the reply shows up the next time the chat loads. Production's proxy
+// doesn't reliably report a closed page anyway, so this keeps the behavior the same everywhere.
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new Response("Not signed in", { status: 401 });
@@ -23,13 +27,13 @@ export async function POST(request: Request) {
   if (!body.success) return new Response("Invalid request", { status: 400 });
 
   const history = await getChatHistory(db, user.id);
-  const abort = new AbortController();
   const encoder = new TextEncoder();
+  let closed = false;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const emit = (frame: ChatFrame) => {
-        if (!abort.signal.aborted) controller.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
+        if (!closed) controller.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
       };
       try {
         const result = await runChatRound({
@@ -37,7 +41,7 @@ export async function POST(request: Request) {
           user: { id: user.id, name: user.name, city: user.city },
           history,
           text: body.data.text,
-          signal: abort.signal,
+          signal: new AbortController().signal,
           emit,
         });
         if (result.kind === "ok") {
@@ -54,7 +58,6 @@ export async function POST(request: Request) {
         }
         emit({ type: "done" });
       } catch (error) {
-        if (abort.signal.aborted) return;
         logError("chat", "round failed", error, { user: user.id });
         const busy = error instanceof Anthropic.RateLimitError || error instanceof Anthropic.InternalServerError;
         emit({
@@ -64,11 +67,11 @@ export async function POST(request: Request) {
             : "Something went wrong on my end. Please send that again.",
         });
       } finally {
-        if (!abort.signal.aborted) controller.close();
+        if (!closed) controller.close();
       }
     },
     cancel() {
-      abort.abort();
+      closed = true;
     },
   });
 

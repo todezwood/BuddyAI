@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { MAX_MESSAGE_CHARS, type ChatFrame, type ChatItem, type EventCard } from "@/lib/chat/types";
 import { formatPrice, formatWhen, SOURCE_NAMES } from "../_components/format";
 import { startOver } from "./actions";
@@ -13,10 +13,10 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const bottom = useRef<HTMLDivElement>(null);
-
+  // Follow the conversation to the very bottom of the page: scrolling to the last message alone
+  // leaves it hidden behind the sticky message box and the tab bar.
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
   }, [items, status]);
 
   function apply(frame: ChatFrame) {
@@ -99,9 +99,8 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
         ),
       )}
       {status ? <p className="text-sm text-neutral-500">{status}</p> : null}
-      <div ref={bottom} />
 
-      <div className="sticky bottom-20 mt-auto flex flex-col gap-2 bg-background pt-4">
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] mt-auto flex flex-col gap-2 bg-background pb-4 pt-4">
         {items.length === 0 && !busy ? (
           <div className="flex flex-wrap gap-2">
             {SUGGESTIONS.map((s) => (
