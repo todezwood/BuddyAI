@@ -13,6 +13,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "update": "sh scripts/replit-update.sh",
+    "check:ticketmaster": "tsx scripts/check-ticketmaster.ts",
     "prestart": "npm run db:migrate"
   },
   "dependencies": {

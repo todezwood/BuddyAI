@@ -28,6 +28,7 @@ export type TmEvent = {
     timezone?: string;
     status?: { code?: string };
   };
+  sales?: { public?: { startDateTime?: string; endDateTime?: string } };
   priceRanges?: { min?: number; max?: number; currency?: string }[];
   images?: { url: string; ratio?: string; width?: number }[];
   classifications?: {
@@ -84,6 +85,8 @@ export async function fetchTicketmasterMusic({
       page: String(page),
     });
     const res = await fetchImpl(`${TM_EVENTS}?${params}`, { signal: AbortSignal.timeout(20_000) });
+    // Never put the URL in the error: it carries the API key.
+    if (res.status === 401) throw new Error("Ticketmaster rejected the API key (HTTP 401). Check TICKETMASTER_API_KEY.");
     if (!res.ok) throw new Error(`Ticketmaster failed: HTTP ${res.status}`);
     const body = (await res.json()) as TmPage;
     events.push(...(body._embedded?.events ?? []));
@@ -93,11 +96,14 @@ export async function fetchTicketmasterMusic({
   return events;
 }
 
-export function normalizeTicketmasterEvent(e: TmEvent): MusicEvent | null {
+// TM docs spell it "canceled"; accept both spellings.
+const DROPPED_STATUSES = new Set(["canceled", "cancelled", "postponed"]);
+
+export function normalizeTicketmasterEvent(e: TmEvent, now = new Date()): MusicEvent | null {
   const start = e.dates?.start;
   const timeZone = e.dates?.timezone ?? "America/Los_Angeles";
   const status = e.dates?.status?.code;
-  if (!e.url || !start?.localDate || status === "cancelled" || status === "postponed") return null;
+  if (!e.url || !start?.localDate || (status && DROPPED_STATUSES.has(status))) return null;
 
   const startAt = start.dateTime
     ? new Date(start.dateTime).toISOString()
@@ -123,9 +129,15 @@ export function normalizeTicketmasterEvent(e: TmEvent): MusicEvent | null {
     venue: venue?.name ?? null,
     neighborhood: venue?.city?.name ?? null,
     priceCents: mins.length ? Math.round(Math.min(...mins) * 100) : null,
-    soldOut: status === "offsale",
+    // "offsale" also covers shows whose sale hasn't opened yet; only call it ended when it has.
+    soldOut: status === "offsale" && salesStarted(e, now),
     coverUrl: image?.url ?? null,
     tags: ["music", "concert", ...new Set(genreTags)],
     lineup: (e._embedded?.attractions ?? []).map((a) => a.name),
   };
+}
+
+function salesStarted(e: TmEvent, now: Date) {
+  const start = e.sales?.public?.startDateTime;
+  return !start || new Date(start).getTime() <= now.getTime();
 }

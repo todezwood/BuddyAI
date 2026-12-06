@@ -36,7 +36,7 @@ export const liveFetchers: MusicFetchers = {
     if (!apiKey) throw new NotConfigured();
     if (!area) return null;
     const events = await fetchTicketmasterMusic({ apiKey, ...area, from, to });
-    return events.map(normalizeTicketmasterEvent).filter((e): e is MusicEvent => e !== null);
+    return events.map((e) => normalizeTicketmasterEvent(e)).filter((e): e is MusicEvent => e !== null);
   },
 };
 
