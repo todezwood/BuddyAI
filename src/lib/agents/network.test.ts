@@ -1,0 +1,230 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { schema, type Db } from "@/lib/db";
+import { respondToPlan, startPlan } from "./coordinator";
+import { getThread, listMyPlans, listNotices, noticesForContext } from "./store";
+import { localDayKey, zonedTime } from "./slots";
+import { busyAt, card, fakeDecider, makeDeps, network, profile, settle } from "./test-helpers";
+
+// Monday 7 Dec 2026, 10am in San Francisco.
+const NOW = new Date("2026-12-07T18:00:00Z");
+
+async function addConcert(db: Db, day = "2026-12-10", hour = 21) {
+  const start = zonedTime(day, hour);
+  const [event] = await db
+    .insert(schema.events)
+    .values({
+      source: "ticketmaster",
+      externalId: "tm:calvin",
+      title: "Calvin Harris",
+      url: "https://example.com/calvin",
+      startAt: start,
+      endAt: new Date(start.getTime() + 3 * 3600_000),
+      venue: "Bill Graham",
+      tags: ["EDM", "concerts"],
+    })
+    .returning();
+  return event;
+}
+
+const dayOf = (iso: string | Date) => localDayKey(new Date(iso));
+
+describe("agent network: a fixed-time event", () => {
+  it("never invites a friend whose card rules it out, then confirms and writes one calendar event", async () => {
+    const { db, alex, jordan, sam } = await network({ cards: { sam: card({ notInto: ["concerts"] }) } });
+    await addConcert(db);
+    const { decider, calls } = fakeDecider();
+    const { deps, written } = makeDeps({ decider, now: NOW });
+
+    const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" });
+    expect(started).toMatchObject({ kind: "started", inviting: ["Jordan"], times: 1 });
+    expect(calls.pick[0].friends.map((f) => f.name)).toEqual(["Jordan"]);
+    await settle(db, deps);
+
+    // Both humans now have a suggestion; Sam has nothing.
+    const alexPlans = await listMyPlans(db, alex);
+    expect(alexPlans[0]).toMatchObject({ status: "proposed", others: ["Jordan"], canRespond: true });
+    expect(await listMyPlans(db, sam)).toEqual([]);
+    expect((await listNotices(db, jordan)).map((n) => n.kind)).toEqual(["suggestion"]);
+    expect((await listNotices(db, jordan))[0].plan?.why).toContain("WHY_NOTE");
+
+    const planId = alexPlans[0].id;
+    expect(await respondToPlan(db, deps, jordan, planId, "accept")).toEqual({ kind: "accepted", confirmed: false });
+    expect(await respondToPlan(db, deps, alex, planId, "accept")).toEqual({ kind: "accepted", confirmed: true });
+    expect(await respondToPlan(db, deps, alex, planId, "accept")).toEqual({ kind: "not_pending" });
+    await settle(db, deps);
+    await settle(db, deps);
+
+    expect(written).toHaveLength(1);
+    expect(written[0][0]).toBe(alex);
+    expect(written[0][1].attendeeEmails).toEqual(["jordan@example.com"]);
+    expect((await listMyPlans(db, jordan))[0].status).toBe("confirmed");
+    expect((await listNotices(db, alex)).map((n) => n.text.split("]")[0])).toEqual(["[suggestion", "[confirmed"]);
+  });
+
+  it("doesn't start when the organizer is away, and tells them why", async () => {
+    const { db, alex } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({
+      decider,
+      now: NOW,
+      calendars: { [alex]: { events: [{ summary: "Ski week", start: { date: "2026-12-09" }, end: { date: "2026-12-12" } }] } },
+    });
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" })).toEqual({
+      kind: "organizer_unavailable",
+      reason: "away",
+    });
+  });
+});
+
+describe("agent network: a flexible plan", () => {
+  it("skips a vacation marked free, runs a second round, and lands where everyone is free", async () => {
+    const { db, alex, jordan, sam } = await network();
+    const { decider } = fakeDecider();
+    const tahoe = { summary: "Tahoe trip", transparency: "transparent" as const, start: { date: "2026-12-12" }, end: { date: "2026-12-13" } };
+    const { deps } = makeDeps({
+      decider,
+      now: NOW,
+      calendars: {
+        // Round 1 offers Mon, Wed, Thu, Sat, Sun. Nobody can do any of them.
+        [jordan]: { busy: ["2026-12-07", "2026-12-09", "2026-12-10", "2026-12-13", "2026-12-08"].map((d) => busyAt(d)), events: [tahoe] },
+        [sam]: { busy: ["2026-12-07", "2026-12-09", "2026-12-10", "2026-12-12", "2026-12-13"].map((d) => busyAt(d)) },
+      },
+    });
+
+    const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", activity: "Dinner", friendNames: ["jordan", "Sam Park"] });
+    expect(started).toMatchObject({ kind: "started", inviting: ["Jordan", "Sam"], times: 5 });
+    await settle(db, deps);
+
+    const [plan] = await db.select().from(schema.plans);
+    expect(plan.round).toBe(2);
+    expect(plan.status).toBe("proposed");
+    // Round 2 offered Tue and Fri; only Friday works for both.
+    expect(dayOf(plan.finalStart!)).toBe("2026-12-11");
+    const view = (await listMyPlans(db, alex))[0];
+    expect(view.others.sort()).toEqual(["Jordan", "Sam"]);
+
+    // Jordan's own agent saw Saturday as away (the trip), even though it was marked free.
+    const [jordanBid] = await db.select().from(schema.agentMessages).where(eq(schema.agentMessages.fromUser, jordan));
+    const sat = (jordanBid.parts[0].data as { slots: { start: string; pref: string }[] }).slots.find((s) => dayOf(s.start) === "2026-12-12");
+    expect(sat?.pref).toBe("no");
+  });
+
+  it("re-runs on 'another time' and expires quietly when nothing is left", async () => {
+    const { db, alex, jordan } = await network();
+    const { decider } = fakeDecider();
+    const { deps, clock } = makeDeps({ decider, now: NOW });
+    const started = await startPlan(db, deps, {
+      organizerId: alex,
+      origin: "chat",
+      activity: "Drinks",
+      friendNames: ["Jordan"],
+      windowEnd: new Date("2026-12-09T07:00:00Z"), // Mon + Tue only
+    });
+    expect(started).toMatchObject({ kind: "started", times: 2 });
+    await settle(db, deps);
+    const planId = (started as { planId: string }).planId;
+    const first = (await listMyPlans(db, jordan))[0];
+    expect(dayOf(first.slot!.start)).toBe("2026-12-07");
+
+    expect(await respondToPlan(db, deps, jordan, planId, "another_time")).toEqual({ kind: "reopened" });
+    await settle(db, deps);
+    const second = (await listMyPlans(db, jordan))[0];
+    expect(second.status).toBe("proposed");
+    expect(dayOf(second.slot!.start)).toBe("2026-12-08");
+
+    // Nobody answers; the proposal expires before the slot.
+    clock.now = new Date("2026-12-09T00:00:00Z");
+    const { expireStale } = await import("./coordinator");
+    expect(await expireStale(db, deps)).toBe(1);
+    await settle(db, deps);
+    expect((await listMyPlans(db, alex))[0].status).toBe("expired");
+  });
+});
+
+describe("agent network: privacy", () => {
+  it("never lets one person's private details or decline reach anyone else", async () => {
+    const { db, alex, jordan, sam } = await network({
+      profiles: {
+        alex: profile({ notes: "CANARY_ALEX keeps a secret" }),
+        jordan: profile({ notes: "CANARY_BUDGET_37 max", basics: { ...profile().basics, budgetPerEventUsd: 37 } }),
+      },
+    });
+    await addConcert(db);
+    const { decider, calls } = fakeDecider({
+      // Sam's agent says no.
+      screen: (input) =>
+        input.userName === "Sam"
+          ? { interested: false, declineReason: "not_interested", slots: [] }
+          : { interested: true, declineReason: null, slots: input.slots.map((s) => ({ slotId: s.slotId, pref: "great" as const })) },
+    });
+    const { deps } = makeDeps({
+      decider,
+      now: NOW,
+      calendars: { [jordan]: { events: [{ summary: "CANARY_TRIP planning", start: { date: "2026-12-10" }, end: { date: "2026-12-11" } }] } },
+    });
+
+    const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" });
+    expect(started).toMatchObject({ kind: "started" });
+    await settle(db, deps);
+    const planId = (started as { planId: string }).planId;
+
+    // The organizer's agent never saw any Full Profile, including its own.
+    expect(JSON.stringify(calls.pick)).not.toMatch(/CANARY|budgetPerEventUsd|basics/);
+    // Screening agents never see the organizer's free-text note.
+    expect(JSON.stringify(calls.screen)).not.toContain("WHY_NOTE");
+    // Jordan's agent did see Jordan's own private calendar item, privately.
+    expect(calls.screen.find((s) => s.userName === "Jordan")?.calendarNotes.join()).toContain("CANARY_TRIP");
+
+    // Nothing private crosses between agents.
+    const messages = JSON.stringify(await db.select().from(schema.agentMessages));
+    expect(messages).not.toMatch(/CANARY|WHY_NOTE/);
+    // Sam's "no" carried no calendar information at all.
+    const samBid = (await db.select().from(schema.agentMessages).where(eq(schema.agentMessages.fromUser, sam)))[0];
+    expect(samBid.parts[0].data).toEqual({ round: 1, interested: false, declineReason: "not_interested", slots: [] });
+
+    // What Alex can see: Jordan's in, Sam doesn't exist, nothing of Jordan's leaks.
+    const alexView = JSON.stringify({
+      plans: await listMyPlans(db, alex),
+      notices: await listNotices(db, alex),
+      thread: await getThread(db, planId, alex),
+      context: await noticesForContext(db, alex),
+    });
+    expect(alexView).toContain("Jordan");
+    expect(alexView).not.toMatch(/Sam|CANARY_BUDGET|CANARY_TRIP|great/);
+    // Jordan doesn't see Sam either, nor Alex's secret.
+    const jordanView = JSON.stringify({ plans: await listMyPlans(db, jordan), notices: await listNotices(db, jordan), thread: await getThread(db, planId, jordan) });
+    expect(jordanView).not.toMatch(/Sam|CANARY_ALEX/);
+    // Jordan does see their own Buddy's answer in the thread.
+    expect(jordanView).toContain("great");
+    // Sam sees nothing, and can't open the thread.
+    expect(await listMyPlans(db, sam)).toEqual([]);
+    expect(await getThread(db, planId, sam)).toBeNull();
+  });
+
+  it("keeps a human's decline private and cancels only when too few are left", async () => {
+    const { db, alex, jordan, sam } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+    const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" });
+    await settle(db, deps);
+    const planId = (started as { planId: string }).planId;
+    expect((await listMyPlans(db, alex))[0].others.sort()).toEqual(["Jordan", "Sam"]);
+
+    expect(await respondToPlan(db, deps, sam, planId, "decline")).toEqual({ kind: "declined" });
+    const alexView = await listMyPlans(db, alex);
+    expect(alexView[0].others).toEqual(["Jordan"]);
+    expect(JSON.stringify(await getThread(db, planId, jordan))).not.toContain("Sam");
+
+    await respondToPlan(db, deps, alex, planId, "accept");
+    expect((await listMyPlans(db, alex))[0].status).toBe("proposed");
+    await respondToPlan(db, deps, jordan, planId, "decline");
+    expect((await listMyPlans(db, alex))[0].status).toBe("cancelled");
+    await settle(db, deps);
+    const notice = (await listNotices(db, alex)).at(-1)!;
+    expect(notice.text).toContain("[cancelled]");
+    expect(notice.text).not.toMatch(/Jordan|Sam/);
+  });
+});
