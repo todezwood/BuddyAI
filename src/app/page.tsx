@@ -44,7 +44,7 @@ const PROMISES = [
 // The Google callback sends people back here with ?error= when sign-in didn't work.
 const SIGN_IN_ERRORS: Record<string, string> = {
   email_unverified:
-    "Your Google account's email address isn't verified yet. Verify it with Google, then continue with Google again.",
+    "Your Google account's email address isn't verified yet. Verify it with Google, then continue with Google again. If you'd rather not, you can remove Buddy from your Google Account's third-party connections.",
   access_denied: "Buddy needs your OK in Google to sign you in. Continue with Google whenever you're ready.",
   invalid_state: "That sign-in took too long or was opened in another tab. Please continue with Google again.",
 };
@@ -55,7 +55,7 @@ async function SignInError({ searchParams }: { searchParams: PageProps<"/">["sea
   if (typeof error !== "string") return null;
   return (
     <p role="alert" className="rounded-card bg-sunken p-4 text-sm">
-      {SIGN_IN_ERRORS[error] ?? SIGN_IN_FALLBACK}
+      {Object.hasOwn(SIGN_IN_ERRORS, error) ? SIGN_IN_ERRORS[error] : SIGN_IN_FALLBACK}
     </p>
   );
 }

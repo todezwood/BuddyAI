@@ -3,8 +3,16 @@ import { cookies } from "next/headers";
 import { appUrl, exchangeCode, GoogleEmailNotVerified } from "@/lib/google";
 import { db, schema } from "@/lib/db";
 import { log, logError } from "@/lib/log";
-import { setSession } from "@/lib/session";
+import { getSession, setSession } from "@/lib/session";
 import { getOnboardingStage } from "@/lib/profile/store";
+
+// Signed-in people only come here to reconnect Calendar. The landing page would send them straight
+// back into the app without the message, so their errors are shown on Profile instead.
+async function failed(error: string) {
+  const { userId } = await getSession();
+  const path = userId ? "/profile?google=" : "/?error=";
+  return NextResponse.redirect(`${appUrl()}${path}${encodeURIComponent(error)}`);
+}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -16,11 +24,11 @@ export async function GET(request: Request) {
 
   if (url.searchParams.get("error")) {
     log("auth", "Google consent not given", { error: url.searchParams.get("error") });
-    return NextResponse.redirect(`${appUrl()}/?error=${encodeURIComponent(url.searchParams.get("error")!)}`);
+    return failed(url.searchParams.get("error")!);
   }
   if (!code || !state || state !== expectedState) {
     log("auth", "Google callback state mismatch");
-    return NextResponse.redirect(`${appUrl()}/?error=invalid_state`);
+    return failed("invalid_state");
   }
 
   let google: Awaited<ReturnType<typeof exchangeCode>>;
@@ -29,10 +37,10 @@ export async function GET(request: Request) {
   } catch (error) {
     if (error instanceof GoogleEmailNotVerified) {
       log("auth", "Google email not verified");
-      return NextResponse.redirect(`${appUrl()}/?error=email_unverified`);
+      return failed("email_unverified");
     }
     logError("auth", "Google code exchange failed", error);
-    return NextResponse.redirect(`${appUrl()}/?error=google_failed`);
+    return failed("google_failed");
   }
   const [user] = await db
     .insert(schema.users)
