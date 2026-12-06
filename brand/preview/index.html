@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buddy Brand Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@300..900&family=Fraunces:opsz,wght,SOFT,WONK@9..144,100..900,0..100,0..1&display=swap">
+<style>
+/* VOICE  everyday, warm: Buddy's own brand book
+   IDEA   a friendly brand book whose cover is the app itself in use
+   PICTURE a live phone showing Buddy finding a plan (status line, cards, ticket stub)
+   COLOUR cream canvas, white cards, ink, one coral, four friend pastels
+   TYPE   Fraunces Soft (display) + Figtree (UI)
+   LAYOUT laptop: title + copy left, phone right; phone: title, phone, then sections */
+/* Fallback if the Tailwind CDN can't load: still cream, ink, Figtree. Light-only by design. */
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#FFF8EE;color:#2A2420;font:16px/1.55 Figtree,ui-sans-serif,system-ui,sans-serif;overflow-x:clip}
+img,svg{max-width:100%}
+.svg-fill>svg{display:block;width:100%;height:100%}
+.stub{-webkit-mask:radial-gradient(circle 12px at 0 64%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% 64%,#0000 98%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 12px at 0 64%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% 64%,#0000 98%,#000) right/51% 100% no-repeat}
+.doodle{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 16' preserveAspectRatio='none'%3E%3Cpath d='M3 10C40 4 80 3 118 6C146 8 170 11 197 7' fill='none' stroke='%23FF6B4A' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E") bottom/100% .32em no-repeat;padding-bottom:.12em}
+.scroll{overflow-x:auto}
+</style>
+<script src="brand-data.js"></script>
+<script>{const s=document.createElement("style");s.type="text/tailwindcss";s.textContent=(window.BUDDY&&window.BUDDY.themeCss)||"";document.head.appendChild(s);}</script>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.3/dist/index.global.js"></script>
+</head>
+<body class="bg-canvas text-ink font-sans antialiased">
+
+<header class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 pt-6 sm:px-8">
+  <div class="svg-fill h-10 w-36" data-svg="buddy-lockup"></div>
+  <nav class="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium text-ink-muted">
+    <a class="hover:text-ink" href="#color">Color</a><a class="hover:text-ink" href="#type">Type</a><a class="hover:text-ink" href="#mascot">Mascot</a><a class="hover:text-ink" href="#components">Components</a><a class="hover:text-ink" href="#voice">Voice</a>
+  </nav>
+</header>
+
+<!-- First screen: the brand in one line + the app doing its thing -->
+<section class="mx-auto grid max-w-6xl items-center gap-10 px-4 py-10 sm:px-8 md:grid-cols-[minmax(0,1fr)_minmax(0,400px)] md:py-16">
+  <div>
+    <h1 class="font-display-soft text-4xl leading-[1.05] font-semibold text-balance sm:text-6xl">Plans with friends, <span class="doodle">minus the group chat.</span></h1>
+    <p class="mt-5 max-w-lg text-lg text-ink-muted">Your Buddy finds things you'll love, checks with your friends' Buddies, and finds a time that works. You just say yes.</p>
+    <div class="mt-7 flex flex-wrap gap-3">
+      <button class="rounded-full bg-accent px-6 py-3 font-semibold text-on-accent transition duration-150 ease-squish hover:bg-accent-hover active:scale-[0.97]">Continue with Google</button>
+      <a href="#color" class="rounded-full border border-ink px-6 py-3 font-semibold text-ink transition hover:bg-sunken">See the brand</a>
+    </div>
+    <p class="mt-8 max-w-lg text-sm text-ink-muted">This is Buddy's brand guide, styled with the real <code class="rounded bg-sunken px-1.5 py-0.5 text-[13px]">brand/tokens/buddy-theme.css</code>. Names, events and prices in the phone are sample content.</p>
+  </div>
+
+  <!-- Phone -->
+  <div class="mx-auto w-full max-w-[400px] rounded-[2.75rem] border border-line bg-surface p-2.5 shadow-pop">
+    <div class="overflow-hidden rounded-[2.25rem] bg-canvas">
+      <div class="flex items-center justify-between px-6 pt-3 text-xs font-semibold"><span>9:41</span><span class="tracking-widest">•••</span></div>
+      <div class="flex items-center gap-2 px-5 pt-3 pb-2">
+        <h2 class="font-display-soft text-2xl font-semibold">Chat</h2>
+      </div>
+      <div class="flex flex-col gap-2.5 px-4 pb-4 text-[15px]">
+        <div class="flex items-end gap-2 animate-pop-in">
+          <div class="svg-fill h-7 w-7 shrink-0" data-svg="buddy-idle"></div>
+          <p class="rounded-bubble rounded-tl-md bg-sunken px-4 py-2.5">Hey Sam! I'm keeping an eye out for things you'd love in SF.</p>
+        </div>
+        <p class="ml-auto max-w-[80%] rounded-bubble rounded-tr-md bg-ink px-4 py-2.5 text-white">Anything fun Saturday night? Ideally with Maya</p>
+        <div class="flex items-center gap-2 text-sm text-ink-muted">
+          <div class="svg-fill h-7 w-7 shrink-0 animate-blob-wiggle" data-svg="buddy-thinking"></div>
+          Checked Luma and your Spotify artists…
+        </div>
+        <div class="relative flex gap-3 rounded-card border border-line bg-surface p-3">
+          <span class="absolute -top-2.5 right-3 rotate-[-4deg] rounded-full bg-friend-butter px-2 py-0.5 text-xs font-semibold shadow-sticker">Buddy pick</span>
+          <div class="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-friend-lilac-tint text-2xl" aria-hidden="true">🎶</div>
+          <div class="min-w-0">
+            <p class="font-semibold leading-snug">Japanese Breakfast, live</p>
+            <p class="text-sm text-ink-muted whitespace-nowrap">Sat 8pm · The Chapel · $32</p>
+            <a class="text-sm font-medium text-accent-deep underline underline-offset-2" href="#components">View on Ticketmaster ↗</a>
+          </div>
+        </div>
+        <div class="flex gap-3 rounded-card border border-line bg-surface p-3">
+          <div class="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-friend-mint-tint text-2xl" aria-hidden="true">🍜</div>
+          <div class="min-w-0">
+            <p class="font-semibold leading-snug">Night market in the Mission</p>
+            <p class="text-sm text-ink-muted whitespace-nowrap">Sat 6–10pm · Free</p>
+            <a class="text-sm font-medium text-accent-deep underline underline-offset-2" href="#components">View on Luma ↗</a>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-sm text-ink-muted">
+          <div class="svg-fill h-7 w-12 shrink-0" data-svg="huddle"></div>
+          Maya's Buddy says 8pm works for her.
+        </div>
+        <!-- Ticket stub: confirmed plan -->
+        <div class="stub flex rounded-card bg-surface shadow-card">
+          <div class="flex w-[34%] flex-col items-center justify-center border-r-2 border-dashed border-line-strong px-2 py-4 text-center">
+            <span class="text-xs font-semibold text-accent-deep">SAT</span>
+            <span class="font-display-soft text-3xl font-semibold leading-none">14</span>
+            <span class="text-xs text-ink-muted">8pm</span>
+          </div>
+          <div class="relative flex-1 px-4 py-3">
+            <p class="font-display-soft text-lg font-semibold">You're in.</p>
+            <p class="text-sm text-ink-muted">The Chapel · you + Maya</p>
+            <div class="mt-2 flex -space-x-1.5">
+              <span class="grid h-6 w-6 place-items-center rounded-full border-2 border-surface bg-accent text-[11px] font-bold">S</span>
+              <span class="grid h-6 w-6 place-items-center rounded-full border-2 border-surface bg-friend-lilac text-[11px] font-bold">M</span>
+            </div>
+            <div class="svg-fill absolute right-3 bottom-2 h-10 w-10" data-svg="buddy-happy"></div>
+          </div>
+        </div>
+      </div>
+      <div class="flex gap-2 border-t border-line bg-surface/90 px-3 py-3">
+        <input aria-label="Message" class="w-full rounded-full border border-line-strong bg-surface px-4 py-2.5 text-base placeholder:text-ink-soft focus:border-accent-deep focus:outline-none" placeholder="Ask Buddy anything…">
+        <button class="rounded-full bg-accent px-4 font-semibold text-on-accent">Send</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<main class="mx-auto max-w-6xl px-4 pb-16 sm:px-8">
+
+<!-- COLOR -->
+<section id="color" class="border-t border-line py-12">
+  <h2 class="font-display-soft text-3xl font-semibold">Color</h2>
+  <p class="mt-2 max-w-2xl text-ink-muted">About 70% cream, 20% white, 7% ink, and 3% coral and pastels. Coral marks the one thing to do next. Pastels belong to friends' Buddies. Ratios are computed live by WCAG 2.x against cream.</p>
+  <div id="swatches" class="mt-6 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3"></div>
+  <h3 class="mt-10 text-lg font-semibold">Pairings</h3>
+  <div id="pairs" class="mt-3 grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3"></div>
+</section>
+
+<!-- TYPE -->
+<section id="type" class="border-t border-line py-12">
+  <h2 class="font-display-soft text-3xl font-semibold">Type</h2>
+  <div class="mt-6 grid gap-6 md:grid-cols-2">
+    <div class="rounded-card border border-line bg-surface p-6">
+      <p class="text-sm font-medium text-ink-muted">Display: Fraunces, soft and wonky, 600</p>
+      <p class="font-display-soft mt-2 text-5xl leading-[1.05] font-semibold">You're in.</p>
+      <p class="font-display-soft mt-3 text-3xl font-semibold">Nothing on the calendar yet.</p>
+      <p class="mt-4 text-sm text-ink-muted">Headlines, the greeting, empty states and confirmed plans. Never buttons or body text.</p>
+    </div>
+    <div class="rounded-card border border-line bg-surface p-6">
+      <p class="text-sm font-medium text-ink-muted">UI and body: Figtree 400 / 500 / 600</p>
+      <p class="mt-2 text-lg font-semibold">Two picks for Saturday</p>
+      <p class="mt-1">I checked Luma and your calendar. The second one is free. Want me to ask Maya?</p>
+      <p class="mt-2 text-sm text-ink-muted tabular-nums">Sat 8pm · The Chapel · $32 · 3 going</p>
+      <p class="mt-1 text-xs font-medium text-ink-muted">12px is the floor: badges and timestamps only</p>
+      <p class="mt-4 text-sm text-ink-muted">Sentence case everywhere. No ALL CAPS, no tracked-out labels.</p>
+    </div>
+  </div>
+</section>
+
+<!-- MASCOT -->
+<section id="mascot" class="border-t border-line py-12">
+  <h2 class="font-display-soft text-3xl font-semibold">Meet Buddy</h2>
+  <p class="mt-2 max-w-2xl text-ink-muted">A soft coral blob that is abstract on purpose: friendly, never pretending to be a person. Each pose is an agent state. Your friends' Buddies are the same blob in their own pastel.</p>
+  <div id="poses" class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4"></div>
+  <div class="mt-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div class="flex flex-wrap items-center gap-4 rounded-card border border-line bg-surface p-5">
+      <div class="flex gap-2" id="friends"></div>
+      <p class="text-sm text-ink-muted">Friends' Buddies: butter, sky, mint, lilac. Coral is only ever <em>your</em> Buddy.</p>
+    </div>
+    <div class="flex items-center gap-3 rounded-card border border-line bg-surface p-5">
+      <div class="svg-fill h-16 w-16 shrink-0" data-svg="icon"></div>
+      <div class="svg-fill h-16 w-16 shrink-0" data-svg="icon-coral"></div>
+      <p class="text-sm text-ink-muted">App icons</p>
+    </div>
+  </div>
+</section>
+
+<!-- COMPONENTS -->
+<section id="components" class="border-t border-line py-12">
+  <h2 class="font-display-soft text-3xl font-semibold">Components</h2>
+  <div class="mt-6 grid gap-4 md:grid-cols-2">
+    <div class="rounded-card border border-line bg-surface p-5">
+      <h3 class="font-semibold">Buttons: one coral per screen</h3>
+      <div class="mt-4 flex flex-wrap gap-3">
+        <button class="rounded-full bg-accent px-5 py-3 text-sm font-semibold text-on-accent transition duration-150 ease-squish hover:bg-accent-hover active:scale-[0.97]">Find a time</button>
+        <button class="rounded-full border border-ink px-5 py-3 text-sm font-semibold hover:bg-sunken">Not now</button>
+        <button class="rounded-full bg-ink px-5 py-3 text-sm font-semibold text-white">Buy on Ticketmaster ↗</button>
+        <button disabled class="rounded-full bg-accent px-5 py-3 text-sm font-semibold text-on-accent disabled:opacity-40">Sending…</button>
+      </div>
+      <p class="mt-3 text-sm text-ink-muted">Never white on coral (2.8:1). Press to feel the squish.</p>
+    </div>
+    <div class="rounded-card border border-line bg-surface p-5">
+      <h3 class="font-semibold">Chips and input</h3>
+      <div class="mt-4 flex flex-wrap gap-2 text-sm">
+        <span class="rounded-full border border-line-strong bg-surface px-3 py-1">🎶 Indie shows</span>
+        <span class="rounded-full border border-accent-deep bg-accent-tint px-3 py-1">🍜 Night markets</span>
+        <span class="rounded-full border border-line-strong bg-surface px-3 py-1">🏃 Run clubs</span>
+        <span class="rounded-full border border-line-strong bg-surface px-3 py-1">☕ Something low-key</span>
+      </div>
+      <label for="demo-email" class="mt-4 block text-sm font-medium">Friend's email</label>
+      <input id="demo-email" type="email" class="mt-1 w-full rounded-full border border-line-strong bg-surface px-4 py-3 text-base placeholder:text-ink-soft focus:border-accent-deep focus:outline-none" placeholder="maya@example.com">
+      <p class="mt-2 text-sm text-success">✓ Request sent to Maya</p>
+    </div>
+    <div class="rounded-card bg-surface p-5 shadow-card">
+      <div class="flex items-center gap-3">
+        <div class="svg-fill h-12 w-12 shrink-0 rounded-full ring-4 ring-friend-lilac-tint" data-svg="friend-lilac"></div>
+        <div><p class="font-semibold">Maya's Friend Card</p><p class="text-sm text-ink-muted">Connected · Maya's Buddy</p></div>
+      </div>
+      <p class="mt-3">Maya loves indie shows, late-night noodles and anything outdoors on a Sunday.</p>
+      <div class="mt-3 flex flex-wrap gap-2 text-sm">
+        <span class="rounded-full bg-friend-lilac-tint px-3 py-1">Indie rock</span><span class="rounded-full bg-friend-lilac-tint px-3 py-1">Ramen</span><span class="rounded-full bg-friend-lilac-tint px-3 py-1">Hiking</span>
+      </div>
+      <p class="mt-3 text-xs text-ink-muted">This is all her Buddy shares.</p>
+    </div>
+    <div class="rounded-card border border-line bg-surface p-5">
+      <h3 class="font-semibold">Calendar kinds</h3>
+      <div class="mt-3 flex flex-col gap-2 text-sm">
+        <div class="rounded-xl border border-line bg-surface px-3 py-2">Dentist · Thu 10am <span class="text-ink-muted">(Google)</span></div>
+        <div class="flex items-center justify-between rounded-xl border border-friend-mint bg-friend-mint-tint px-3 py-2">Dinner with Leo · Fri 7pm <span class="rounded-full bg-friend-mint px-2 text-xs font-semibold">Buddy plan</span></div>
+        <div class="flex items-center justify-between rounded-xl border border-dashed border-friend-lilac bg-friend-lilac-tint px-3 py-2">Film night · Sun 6pm <span class="rounded-full bg-friend-lilac px-2 text-xs font-semibold">Suggested</span></div>
+      </div>
+      <div class="mt-4 flex items-center gap-4 rounded-card bg-sunken p-4">
+        <div class="svg-fill h-14 w-14 shrink-0 animate-blob-breathe" data-svg="buddy-idle"></div>
+        <div><p class="font-display-soft text-lg font-semibold">Nothing on the calendar yet.</p><p class="text-sm text-ink-muted">I check for new shows every day.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- VOICE -->
+<section id="voice" class="border-t border-line py-12">
+  <h2 class="font-display-soft text-3xl font-semibold">Voice</h2>
+  <p class="mt-2 max-w-2xl text-ink-muted">A thoughtful friend who has it handled. Specific beats excited. Say what Buddy did, then what it needs. Emoji are labels, never punchlines.</p>
+  <div id="voice-rows" class="mt-6 flex flex-col gap-3"></div>
+</section>
+</main>
+
+<footer class="border-t border-line bg-surface">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 sm:px-8">
+    <div class="svg-fill h-8 w-28" data-svg="buddy-lockup"></div>
+    <p class="text-sm text-ink-muted">Source of truth: <code>brand/</code> in the BuddyAI repo. GUIDELINES.md, VOICE.md, tokens/buddy-theme.css</p>
+  </div>
+</footer>
+
+<script>
+{
+  const B = window.BUDDY || { svg: {} };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const lum = (hex) => { const n = parseInt(hex.slice(1), 16); const c = [n >> 16 & 255, n >> 8 & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const x = [lum(a), lum(b)].sort((p, q) => q - p); return (x[0] + 0.05) / (x[1] + 0.05); };
+
+  const swatches = [
+    ["Canvas", "bg-canvas", "#FFF8EE", "Every page"],
+    ["Surface", "bg-surface", "#FFFFFF", "Cards, inputs"],
+    ["Sunken", "bg-sunken", "#F7EEE2", "Buddy bubble, notices"],
+    ["Ink", "text-ink", "#2A2420", "Text, dark buttons"],
+    ["Ink muted", "text-ink-muted", "#6E635A", "Secondary text"],
+    ["Line strong", "border-line-strong", "#998A7C", "Field borders"],
+    ["Coral", "bg-accent", "#FF6B4A", "Primary action, Buddy"],
+    ["Deep coral", "text-accent-deep", "#B8432A", "Links, focus"],
+    ["Butter", "bg-friend-butter", "#FFD166", "Friend"],
+    ["Sky", "bg-friend-sky", "#8EC5FF", "Friend"],
+    ["Mint", "bg-friend-mint", "#9BE3BF", "Friend"],
+    ["Lilac", "bg-friend-lilac", "#C9B6FF", "Friend"],
+  ];
+  document.getElementById("swatches").innerHTML = swatches.map(([n, t, h, use]) => {
+    const onInk = ratio("#2A2420", h) >= ratio("#FFFFFF", h);
+    return `<div class="overflow-hidden rounded-card border border-line bg-surface">
+      <div class="flex h-20 items-end p-3 text-sm font-semibold" style="background:${h};color:${onInk ? "#2A2420" : "#FFFFFF"}">${esc(n)}</div>
+      <div class="p-3 text-sm"><p class="font-medium tabular-nums">${h}</p><p class="text-ink-muted">${esc(use)}</p><code class="text-xs text-ink-muted">${esc(t)}</code></div></div>`;
+  }).join("");
+
+  const pairs = [
+    ["#2A2420", "#FFF8EE", "Ink on cream", 4.5, true],
+    ["#6E635A", "#FFF8EE", "Muted on cream", 4.5, true],
+    ["#2A2420", "#FF6B4A", "Ink on coral (primary button)", 4.5, true],
+    ["#FFFFFF", "#FF6B4A", "White on coral", 4.5, false],
+    ["#B8432A", "#FFF8EE", "Deep coral link on cream", 4.5, true],
+    ["#2A2420", "#C9B6FF", "Ink on lilac", 4.5, true],
+    ["#6E635A", "#8EC5FF", "Muted on sky", 4.5, false],
+    ["#998A7C", "#FFFFFF", "Field border on white", 3, true],
+  ];
+  document.getElementById("pairs").innerHTML = pairs.map(([fg, bg, label, need, ok]) => {
+    const r = ratio(fg, bg);
+    return `<div class="flex items-center gap-3 rounded-card border border-line bg-surface p-3">
+      <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-line text-lg font-semibold" style="color:${fg};background:${bg}">Aa</span>
+      <div class="text-sm"><p class="font-medium">${esc(label)}</p><p class="tabular-nums ${ok ? "text-success" : "text-danger"}">${r.toFixed(2)}:1 · ${ok ? "✓ use" : "✕ don't"}</p></div></div>`;
+  }).join("");
+
+  const poses = [["buddy-idle", "Idle", "Avatar, greeting"], ["buddy-thinking", "Thinking", "Searching, asking other Buddies"], ["buddy-found", "Found it", "Results arrived"], ["buddy-happy", "Happy", "Plan confirmed"]];
+  document.getElementById("poses").innerHTML = poses.map(([k, n, d]) => `<figure class="m-0 rounded-card border border-line bg-surface p-4 text-center">
+    <div class="svg-fill mx-auto h-24 w-24 ${k === "buddy-thinking" ? "animate-blob-wiggle" : ""}" data-svg="${k}"></div>
+    <figcaption class="mt-2"><span class="font-semibold">${n}</span><br><span class="text-sm text-ink-muted">${d}</span></figcaption></figure>`).join("");
+  document.getElementById("friends").innerHTML = ["butter", "sky", "mint", "lilac"].map((c) => `<div class="svg-fill h-12 w-12" data-svg="friend-${c}"></div>`).join("");
+
+  const voice = [
+    ["Amazing plans await! ✨ Let's get this party started!!", "Two good ones Saturday. The second is free."],
+    ["Thinking…", "Checking Luma for this weekend…"],
+    ["I couldn't reach Buddy. Please try that again.", "Something went wrong on my end. Mind trying that again?"],
+    ["Bestie this show is giving 💀💀", "🎶 Japanese Breakfast, Sat 8pm at The Chapel. You've played them 40 times this month."],
+    ["Would you like to proceed?", "Want me to ask Maya?"],
+  ];
+  document.getElementById("voice-rows").innerHTML = voice.map(([no, yes]) => `<div class="grid gap-3 sm:grid-cols-2">
+    <p class="rounded-card border border-line bg-surface p-4 text-ink-muted"><span class="font-semibold text-danger">✕ Not this</span><br>${esc(no)}</p>
+    <p class="rounded-card bg-surface p-4 shadow-card"><span class="font-semibold text-success">✓ Buddy</span><br>${esc(yes)}</p></div>`).join("");
+
+  for (const el of document.querySelectorAll("[data-svg]")) {
+    const s = B.svg[el.dataset.svg];
+    if (s) el.innerHTML = s;
+  }
+}
+</script>
+</body>
+</html>
