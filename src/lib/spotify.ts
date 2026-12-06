@@ -66,6 +66,7 @@ async function tokenRequest(body: URLSearchParams): Promise<TokenResponse> {
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body,
+    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) {
     const text = await res.text();

@@ -25,6 +25,7 @@ describe("fetchCalendarEvents", () => {
     expect(url.searchParams.get("timeMin")).toBe(MIN.toISOString());
     expect(url.searchParams.get("timeMax")).toBe(MAX.toISOString());
     expect(init.headers).toEqual({ Authorization: "Bearer token" });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it.each([

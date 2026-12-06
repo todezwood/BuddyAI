@@ -15,6 +15,9 @@ export const GOOGLE_SCOPES = [
     : []),
 ];
 
+// Every Google call gives up after this, so a slow Google can't hold a page open.
+const GOOGLE_TIMEOUT_MS = 15_000;
+
 export function appUrl() {
   return (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 }
@@ -25,11 +28,24 @@ function requireEnv(name: string) {
   return value;
 }
 
+// Aborts everything one client sends once `ms` have passed. Not a timeout error on purpose: the
+// library retries a timed-out token request twice, each with a fresh timeout, but never retries
+// a request the caller aborted.
+function deadline(ms: number) {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new Error(`Google didn't answer within ${ms / 1000}s`)), ms).unref?.();
+  return controller.signal;
+}
+
+// Make a new client for each sign-in or token refresh: its deadline starts when it's made.
 export function createOAuthClient() {
   return new OAuth2Client({
     clientId: requireEnv("GOOGLE_CLIENT_ID"),
     clientSecret: requireEnv("GOOGLE_CLIENT_SECRET"),
     redirectUri: `${appUrl()}/api/auth/google/callback`,
+    // Token refreshes and code exchanges have no timeout by default. The per-request timeout
+    // stops one attempt; the deadline bounds all of them, retries included.
+    transporterOptions: { timeout: GOOGLE_TIMEOUT_MS, signal: deadline(GOOGLE_TIMEOUT_MS) },
   });
 }
 
@@ -142,7 +158,10 @@ export async function fetchCalendarEvents(
     "fields",
     "items(id,status,summary,description,location,htmlLink,start,end)",
   );
-  const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  const res = await fetchImpl(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
+  });
   if (!res.ok) {
     const body = await res.text();
     // Signing in again only helps when the grant is bad or too narrow. Other 403s (Calendar
@@ -173,6 +192,7 @@ export async function getFreeBusy(
       timeMax: timeMax.toISOString(),
       items: [{ id: "primary" }],
     }),
+    signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`freeBusy failed: ${res.status} ${await res.text()}`);
   const data = (await res.json()) as {
@@ -206,6 +226,7 @@ export async function createCalendarEvent(
         end: { dateTime: event.end.toISOString() },
         attendees: event.attendeeEmails.map((email) => ({ email })),
       }),
+      signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
     },
   );
   if (!res.ok) throw new Error(`events.insert failed: ${res.status} ${await res.text()}`);
