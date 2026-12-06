@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 128" role="img" aria-label="Buddy"><title>Buddy</title><g><path d="M66 14C95 13 116 36 114 67C112 97 90 116 62 114C33 112 14 95 14 65C14 34 37 15 66 14Z" fill="#FF6B4A"/><ellipse cx="40" cy="36" rx="9" ry="5.5" transform="rotate(-35 40 36)" fill="#FFFFFF" opacity="0.55"/><ellipse cx="38" cy="76" rx="7" ry="4.5" fill="#FFCBBB" opacity="0.9"/><ellipse cx="92" cy="76" rx="7" ry="4.5" fill="#FFCBBB" opacity="0.9"/><ellipse cx="52" cy="62" rx="5" ry="7" fill="#2A2420"/><ellipse cx="78" cy="62" rx="5" ry="7" fill="#2A2420"/>
+    <path d="M57 78Q65 85 73 78" fill="none" stroke="#2A2420" stroke-width="4" stroke-linecap="round"/></g><g transform="translate(148 6) scale(0.98)"><g fill="none" stroke="#2A2420" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M8 10V80"/><circle cx="28" cy="60" r="20"/>
+  <path d="M70 40V62a18 18 0 0 0 36 0V40M106 40V80"/>
+  <circle cx="148" cy="60" r="20"/><path d="M168 10V80"/>
+  <circle cx="210" cy="60" r="20"/><path d="M230 10V80"/>
+  <path d="M252 40V58a18 18 0 0 0 36 0V40M288 40V90Q288 110 268 110Q257 110 251 103"/>
+</g></g></svg>
