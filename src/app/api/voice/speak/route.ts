@@ -3,7 +3,17 @@ import { log, logError } from "@/lib/log";
 import { allow } from "@/lib/rate-limit";
 import { MAX_CHUNK } from "@/lib/voice/chunker";
 import { DeepgramError, synthesize, VoiceNotConfigured } from "@/lib/voice/deepgram";
-import { chatUserOrResponse } from "@/lib/voice/request";
+import { chatUserOrResponse, readLimited } from "@/lib/voice/request";
+
+const MAX_BODY_BYTES = 4096;
+
+function parseJson(bytes: Uint8Array) {
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+  } catch {
+    return null;
+  }
+}
 
 const Body = z.object({ text: z.string().trim().min(1).max(MAX_CHUNK), seq: z.number().int().min(-1).max(1000) });
 
@@ -15,9 +25,12 @@ export async function POST(request: Request) {
   if ("response" in auth) return auth.response;
   const { user } = auth;
 
-  const body = Body.safeParse(await request.json().catch(() => null));
-  if (!body.success) return new Response("Invalid request", { status: 400 });
   if (!allow(`tts:${user.id}`, 120, 60_000)) return new Response("Too many requests", { status: 429 });
+  // A sentence is at most 300 characters; nothing bigger is parsed.
+  const raw = await readLimited(request.body, MAX_BODY_BYTES);
+  if (!raw) return new Response("Request too large", { status: 413 });
+  const body = Body.safeParse(parseJson(raw));
+  if (!body.success) return new Response("Invalid request", { status: 400 });
 
   const started = Date.now();
   try {

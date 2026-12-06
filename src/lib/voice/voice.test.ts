@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_CHUNK, SentenceChunker, speakable } from "./chunker";
+import { MAX_CHUNK, SentenceChunker, speakable, speakablePieces } from "./chunker";
 import { ALLOWED_AUDIO, baseMime, pickRecorderMime } from "./mime";
 import { isInAppBrowser } from "./webview";
 
@@ -54,6 +54,13 @@ describe("SentenceChunker", () => {
     expect(out.join(" ").replace(/\s+/g, " ")).toBe(long.trim().replace(/\s+/g, " "));
   });
 
+  it("caps a long sentence that completes inside a single delta", () => {
+    const chunker = new SentenceChunker();
+    const out = chunker.push(`${"word ".repeat(59)}hello. `);
+    expect(out.length).toBeGreaterThan(1);
+    for (const piece of out) expect(piece.length).toBeLessThanOrEqual(MAX_CHUNK);
+  });
+
   it("returns nothing for empty input", () => {
     const chunker = new SentenceChunker();
     expect(chunker.push("")).toEqual([]);
@@ -76,6 +83,16 @@ describe("speakable", () => {
     expect(speakable("**Check** it out — https://lu.ma/abc123 & bring friends")).toBe(
       "Check it out, the link and bring friends",
     );
+  });
+
+  it("re-splits text that cleanup made longer than the limit", () => {
+    const text = `${"go & ".repeat(49)}join us.`;
+    expect(text.length).toBeLessThanOrEqual(MAX_CHUNK);
+    const pieces = speakablePieces(text);
+    expect(pieces.length).toBeGreaterThan(1);
+    for (const piece of pieces) expect(piece.length).toBeLessThanOrEqual(MAX_CHUNK);
+    expect(pieces.join(" ")).toBe(speakable(text));
+    expect(speakablePieces("**")).toEqual([]);
   });
 
   it("drops chunks with nothing to say", () => {

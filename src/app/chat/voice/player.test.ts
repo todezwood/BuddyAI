@@ -188,6 +188,24 @@ describe("SpeechQueue", () => {
     expect(JSON.parse(String(fillerFetches[0][1]?.body)).seq).toBe(-1);
   });
 
+  it("a stop doesn't wait for a filler that's still downloading", async () => {
+    let releaseFiller: () => void = () => {};
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      const { text } = JSON.parse(String(init?.body)) as { text: string };
+      if (text.startsWith("One sec")) await new Promise<void>((resolve) => (releaseFiller = resolve));
+      return new Response(new Blob([text], { type: "audio/mpeg" }));
+    });
+    const { queue } = newQueue();
+    queue.enqueueFiller();
+    await tick();
+    queue.stop();
+    queue.newReply();
+    queue.enqueue("The new reply.");
+    await settle();
+    expect(played).toEqual(["The new reply."]);
+    releaseFiller();
+  });
+
   it("uses a single audio element for everything", async () => {
     const { queue } = newQueue();
     queue.enqueue("One.");

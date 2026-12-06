@@ -14,6 +14,15 @@ const FILLER_TEXT = "One sec, I'm looking that up.";
 type Entry = { text: string; seq: number; blob: Promise<Blob | null> | null; abort: AbortController };
 type PlayResult = "ended" | "error" | "blocked" | "stopped";
 
+// Resolves to null as soon as the signal aborts, so a stop() never waits on a slow download.
+function unlessAborted(blob: Promise<Blob | null>, signal: AbortSignal): Promise<Blob | null> {
+  if (signal.aborted) return Promise.resolve(null);
+  return Promise.race([
+    blob,
+    new Promise<null>((resolve) => signal.addEventListener("abort", () => resolve(null), { once: true })),
+  ]);
+}
+
 // A 50 ms silent WAV, built here rather than shipped as a file.
 function silentWav() {
   const rate = 8000;
@@ -140,7 +149,7 @@ export class SpeechQueue {
       while (this.entries.length && generation === this.generation) {
         const entry = this.entries[0];
         this.pump();
-        const blob = await entry.blob;
+        const blob = entry.blob ? await unlessAborted(entry.blob, entry.abort.signal) : null;
         if (generation !== this.generation) return;
         this.entries.shift();
         if (!blob || !this.audio) continue;

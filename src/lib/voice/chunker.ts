@@ -35,6 +35,19 @@ function splitLong(text: string): [string, string] {
   return [text.slice(0, cut).trim(), text.slice(cut).trimStart()];
 }
 
+// Cuts text into pieces of at most MAX_CHUNK characters (the speech route's limit).
+function bounded(text: string): string[] {
+  const out: string[] = [];
+  let rest = text.trim();
+  while (rest.length > MAX_CHUNK) {
+    const [piece, after] = splitLong(rest);
+    if (piece) out.push(piece);
+    rest = after;
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
 export class SentenceChunker {
   private buffer = "";
   private emitted = false;
@@ -47,15 +60,8 @@ export class SentenceChunker {
 
   // Ends the current run of text (a tool call or the end of the reply): returns what's left.
   flush(): string[] {
-    const out = this.take();
-    let rest = this.buffer.trim();
+    const out = [...this.take(), ...bounded(this.buffer)];
     this.buffer = "";
-    while (rest.length > MAX_CHUNK) {
-      const [piece, after] = splitLong(rest);
-      out.push(piece);
-      rest = after;
-    }
-    if (rest) out.push(rest);
     if (out.length) this.emitted = true;
     return out;
   }
@@ -69,7 +75,7 @@ export class SentenceChunker {
       const sentence = this.buffer.slice(start, end).trim();
       if (match[1]?.endsWith(".") && endsWithAbbreviation(this.buffer.slice(start, end))) continue;
       if (sentence.length < (this.emitted || out.length ? NEXT_MIN : FIRST_MIN)) continue; // merge with the next
-      out.push(sentence);
+      out.push(...bounded(sentence));
       start = match.index + match[0].length;
     }
     this.buffer = this.buffer.slice(start);
@@ -81,6 +87,13 @@ export class SentenceChunker {
     if (out.length) this.emitted = true;
     return out;
   }
+}
+
+// What to send to text-to-speech, in pieces within the speech limit: cleanup can make a piece
+// longer ("&" becomes "and"), so it's cut again afterwards.
+export function speakablePieces(text: string) {
+  const spoken = speakable(text);
+  return spoken ? bounded(spoken) : [];
 }
 
 // What to send to text-to-speech: links and markdown symbols read badly aloud. Returns "" when

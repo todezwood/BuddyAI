@@ -19,6 +19,8 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("DEEPGRAM_API_KEY", "test-key");
+  vi.stubEnv("DEEPGRAM_STT_MODEL", "");
+  vi.stubEnv("DEEPGRAM_TTS_VOICE", "");
 });
 
 afterEach(() => {
@@ -140,6 +142,12 @@ describe("POST /api/voice/speak", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toContain("https://api.deepgram.com/v1/speak?model=aura-2-thalia-en");
     expect(JSON.parse(String(init?.body))).toEqual({ text: "Found two great shows." });
+  });
+
+  it("refuses an oversized body without parsing it or calling Deepgram", async () => {
+    const res = await speak(speakRequest({ text: "hi", seq: 0, padding: "x".repeat(10_000) }));
+    expect(res.status).toBe(413);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("reports failures without leaking them", async () => {

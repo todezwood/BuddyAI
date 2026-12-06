@@ -35,10 +35,10 @@ function withTimeout(signal?: AbortSignal) {
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-// Error bodies can echo the request; keep only a short, single-line excerpt for the log.
+// Only the status: an error body could echo what the user said, and it would end up in the logs.
 async function failure(res: Response) {
-  const text = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
-  return new DeepgramError(res.status, `Deepgram ${res.status}: ${text}`);
+  await res.body?.cancel().catch(() => {});
+  return new DeepgramError(res.status, `Deepgram responded ${res.status}`);
 }
 
 // Recorded audio → text. Returns "" when nothing was said.

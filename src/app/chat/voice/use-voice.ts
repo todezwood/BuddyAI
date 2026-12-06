@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ChatFrame } from "@/lib/chat/types";
-import { SentenceChunker, speakable } from "@/lib/voice/chunker";
+import { SentenceChunker, speakablePieces } from "@/lib/voice/chunker";
 import { pickRecorderMime } from "@/lib/voice/mime";
 import { isInAppBrowser } from "@/lib/voice/webview";
 import { SpeechQueue } from "./player";
@@ -130,10 +130,11 @@ export function useVoice({ sendTurn }: { sendTurn: SendTurn }) {
     attemptRef.current++;
     const recorder = recorderRef.current;
     recorderRef.current = null;
-    if (recorder && recorder.state !== "inactive") {
+    if (recorder) {
+      // Detach first, even if already stopping: its stop event may still be queued.
       recorder.ondataavailable = null;
       recorder.onstop = null;
-      recorder.stop();
+      if (recorder.state !== "inactive") recorder.stop();
     }
     releaseMic();
     transcribeAbortRef.current?.abort();
@@ -172,9 +173,7 @@ export function useVoice({ sendTurn }: { sendTurn: SendTurn }) {
 
       const say = (pieces: string[]) => {
         if (mutedRef.current) return;
-        for (const piece of pieces) {
-          const spoken = speakable(piece);
-          if (!spoken) continue;
+        for (const spoken of pieces.flatMap(speakablePieces)) {
           q.enqueue(spoken);
           spoke = true;
           if (stateRef.current === "thinking") go("speaking");
@@ -285,9 +284,10 @@ export function useVoice({ sendTurn }: { sendTurn: SendTurn }) {
       if (event.data.size) parts.push(event.data);
     };
     recorder.onstop = () => {
+      // A cancelled recording's late stop event must not touch a newer recording's mic.
+      if (attempt !== attemptRef.current) return;
       recorderRef.current = null;
       releaseMic();
-      if (attempt !== attemptRef.current) return;
       const tapUp = Date.now();
       if (tapUp - startedAt < MIN_RECORDING_MS) {
         setHint("Didn't catch that. Tap, speak, then tap again.");
@@ -298,7 +298,14 @@ export function useVoice({ sendTurn }: { sendTurn: SendTurn }) {
       go("transcribing");
       void transcribeAndSend(blob, attempt, tapUp);
     };
-    recorder.start();
+    try {
+      recorder.start();
+    } catch (error) {
+      recorderRef.current = null;
+      releaseMic();
+      setHint(micErrorHint(error, current));
+      return go("idle");
+    }
     setSeconds(0);
     go("recording");
     timersRef.current.push(
