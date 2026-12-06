@@ -92,3 +92,24 @@ export const ApprovedFriendCardSchema = FriendCardSchema.extend({
     .max(FRIEND_CARD_LIMITS.interests),
   notInto: z.array(z.string().max(FRIEND_CARD_LIMITS.notIntoItem)).max(FRIEND_CARD_LIMITS.notInto),
 });
+
+// What to tell someone whose card breaks one of the limits above, or null when that isn't the
+// problem. The editor caps the text boxes, but "Not into" is one comma-separated box.
+export function cardLimitProblem(input: unknown): string | null {
+  const result = ApprovedFriendCardSchema.safeParse(input);
+  const issue = result.success ? undefined : result.error.issues.find((i) => i.code === "too_big");
+  if (!issue) return null;
+  const [field, index] = issue.path;
+  if (field === "summary") return `The summary can be up to ${FRIEND_CARD_LIMITS.summary} characters.`;
+  if (field === "interests") {
+    return index === undefined
+      ? `A card can have up to ${FRIEND_CARD_LIMITS.interests} interests.`
+      : `Each interest can be up to ${FRIEND_CARD_LIMITS.tag} characters.`;
+  }
+  if (field === "notInto") {
+    return index === undefined
+      ? `"Not into" can list up to ${FRIEND_CARD_LIMITS.notInto} things.`
+      : `Each thing in "Not into" can be up to ${FRIEND_CARD_LIMITS.notIntoItem} characters. Separate them with commas.`;
+  }
+  return null;
+}

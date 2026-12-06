@@ -22,11 +22,6 @@ export async function POST(request: Request) {
 
   const body = Body.safeParse(await readJson(request));
   if (!body.success) return new Response("Invalid request", { status: 400 });
-  const limited = await takeQuota(db, user.id, "onboarding");
-  if (limited) {
-    log("onboarding", "usage limit", { user: user.id, limit: limited });
-    return limitResponse(limited);
-  }
 
   const history = await getConversation(db, user.id);
   const text = body.data.text?.trim() ?? "";
@@ -37,6 +32,13 @@ export async function POST(request: Request) {
     userTurn = { role: "user", content: text };
   } else {
     return new Response("Empty answer", { status: 400 });
+  }
+
+  // Only a turn that will reach Claude counts toward the limits.
+  const limited = await takeQuota(db, user.id, "onboarding");
+  if (limited) {
+    log("onboarding", "usage limit", { user: user.id, limit: limited });
+    return limitResponse(limited);
   }
 
   const stream = streamInterviewTurn(user.name, [...history, userTurn]);

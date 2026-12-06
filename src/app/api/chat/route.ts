@@ -62,10 +62,20 @@ export async function POST(request: Request) {
           ttft_ms: firstText === null ? undefined : firstText - started,
           total_ms: Date.now() - started,
         });
-        if (result.kind === "ok") {
+        if (result.kind === "ok" || result.kind === "partial") {
           const stored = await appendChatTurns(db, user.id, result.turns, generation);
           if (!stored) log("chat", "round not stored, conversation was erased", { user: user.id });
-        } else {
+        }
+        if (result.kind === "partial") {
+          log("chat", "round cut short, kept its tool calls", { user: user.id, reason: result.reason });
+          emit({
+            type: "error",
+            text:
+              result.reason === "refusal"
+                ? "Sorry, I can't help with the rest of that. Anything I already did above still stands."
+                : "I got cut off there, but anything I already did above still stands. Ask me what's next.",
+          });
+        } else if (result.kind === "discard") {
           log("chat", "round discarded", { user: user.id, reason: result.reason });
           emit({
             type: "error",

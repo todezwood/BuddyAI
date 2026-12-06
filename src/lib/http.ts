@@ -30,11 +30,13 @@ export async function readLimited(body: ReadableStream<Uint8Array> | null, max: 
 // sent as JSON: a cross-site form can't send application/json without a CORS preflight, which
 // these routes never grant.
 export async function readJson(request: Request, maxBytes = 16 * 1024): Promise<unknown> {
-  const type = request.headers.get("content-type") ?? "";
-  if (!/^application\/json\b/i.test(type)) return null;
-  const raw = await readLimited(request.body, maxBytes);
-  if (!raw) return null;
+  // Exactly application/json, any case, parameters allowed ("application/json; charset=utf-8").
+  const type = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if (type !== "application/json") return null;
   try {
+    // Inside the try: a client that drops mid-upload makes the read itself fail.
+    const raw = await readLimited(request.body, maxBytes);
+    if (!raw) return null;
     return JSON.parse(new TextDecoder().decode(raw));
   } catch {
     return null;

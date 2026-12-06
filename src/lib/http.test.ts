@@ -16,6 +16,27 @@ describe("readJson", () => {
     expect(await readJson(post(JSON.stringify({ text: "x".repeat(20_000) })))).toBeNull();
     expect(await readJson(post("{not json"))).toBeNull();
     expect(await readJson(post('{"text":"hi"}', "text/plain"))).toBeNull();
+    expect(await readJson(post('{"text":"hi"}', "application/json-patch+json"))).toBeNull();
+  });
+
+  it("accepts application/json in any case, with parameters", async () => {
+    expect(await readJson(post('{"a":1}', "Application/JSON; charset=utf-8"))).toEqual({ a: 1 });
+  });
+
+  it("returns null when the upload breaks off", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"text":'));
+        controller.error(new Error("connection reset"));
+      },
+    });
+    const request = new Request("http://localhost/api/x", {
+      method: "POST",
+      body,
+      headers: { "Content-Type": "application/json" },
+      duplex: "half",
+    } as RequestInit);
+    expect(await readJson(request)).toBeNull();
   });
 
   // The longest message the routes accept must fit, whatever it's written in: 3-byte characters,
