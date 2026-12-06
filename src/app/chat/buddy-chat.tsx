@@ -67,6 +67,8 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
     try {
       await startOver();
       setItems([]);
+    } catch {
+      apply({ type: "error", text: "I couldn't start over just now. Please try again." });
     } finally {
       setConfirming(false);
       setBusy(false);

@@ -216,7 +216,8 @@ describe.skipIf(!process.env.LIVE_CHAT).concurrent("chat stress (live)", () => {
         if (frame.type === "text") abort.abort();
       },
     });
-    await expect(run).rejects.toThrow();
+    await expect(run).rejects.toThrow(/abort/i);
+    expect(abort.signal.aborted).toBe(true);
     expect(await getChatHistory(s.db, s.user.id)).toEqual([]);
   });
 });

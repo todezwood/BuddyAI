@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { runChatRound } from "@/lib/chat/engine";
-import { appendChatTurns, getChatHistory } from "@/lib/chat/store";
+import { appendChatTurns, getChatState } from "@/lib/chat/store";
 import { MAX_MESSAGE_CHARS, type ChatFrame } from "@/lib/chat/types";
 import { db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) return new Response("Invalid request", { status: 400 });
 
-  const history = await getChatHistory(db, user.id);
+  const { messages: history, generation } = await getChatState(db, user.id);
   const encoder = new TextEncoder();
   let closed = false;
 
@@ -45,7 +45,8 @@ export async function POST(request: Request) {
           emit,
         });
         if (result.kind === "ok") {
-          await appendChatTurns(db, user.id, result.turns);
+          const stored = await appendChatTurns(db, user.id, result.turns, generation);
+          if (!stored) log("chat", "round not stored, conversation was erased", { user: user.id });
         } else {
           log("chat", "round discarded", { user: user.id, reason: result.reason });
           emit({
