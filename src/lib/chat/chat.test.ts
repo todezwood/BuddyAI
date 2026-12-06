@@ -207,7 +207,7 @@ describe("chat tools", () => {
     await requestFriend(db, user.id, "sam@example.com");
 
     const result = await runTool(db, user, "get_friend_cards", {});
-    expect(JSON.parse(result.content)).toEqual([{ name: "Jordan", card }]);
+    expect(JSON.parse(result.content).friends).toEqual([{ name: "Jordan", card }]);
     expect(result.content).not.toContain("jordan-secret-note");
   });
 });

@@ -121,7 +121,7 @@ export async function runTool(db: Db, user: ChatUser, name: string, input: unkno
     }
   } catch (error) {
     logError("chat", "tool failed", error, { user: user.id, tool: name });
-    return { content: "That lookup failed on our side. Tell the user and suggest trying again shortly.", isError: true };
+    return { content: "That lookup failed on our side. Tell the user and suggest trying again shortly. Don't guess at a reason.", isError: true };
   }
 }
 
@@ -212,7 +212,13 @@ async function friendCards(db: Db, user: ChatUser, input: unknown): Promise<Tool
   if (!friends.length) {
     return { content: "The user has no friends on Buddy yet. They can add friends by email on the Friends page." };
   }
-  return { content: JSON.stringify(friends.map((f) => ({ name: f.name, card: f.card }))) };
+  // Each friend is someone else with their own account, even if their name matches the user's.
+  return {
+    content: JSON.stringify({
+      note: "Each friend is a different person with their own Buddy account, even if a name matches the user's.",
+      friends: friends.map((f) => ({ name: f.name, card: f.card })),
+    }),
+  };
 }
 
 async function showCards(db: Db, input: unknown): Promise<ToolOutcome> {
