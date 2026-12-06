@@ -256,6 +256,10 @@ export function describeStart(result: StartPlanResult): Outcome {
 const FAILED =
   "Getting the plan ready failed because of a temporary problem on Buddy's side; nothing was sent to anyone. Tell the user it didn't go through and to try again in a minute. Don't guess at a reason: it isn't about their friends, names or calendars.";
 
+// A send can fail after the plan already started, so this never claims nothing went out.
+const SEND_FAILED =
+  "Sending the plan hit a temporary problem on Buddy's side, and it may or may not have gone out. Call get_my_plans to check before saying anything about it or trying again. If the plan isn't there, tell the user it didn't go through and to tap Send on the card or try again in a minute. Don't guess at a reason.";
+
 function notStarted(user: User, result: StartPlanResult, named: number, request: DraftRequest): Outcome {
   log("agents", "plan not started", {
     user: user.id,
@@ -357,7 +361,10 @@ export function describeSend(sent: ChatSend, draft?: { questions: DraftQuestion[
           };
         }
         case "no_one":
-          return { content: "Nobody is on the card yet, so nothing was sent. Ask who to invite, then call make_plan_with_friends with them." };
+          return {
+            content:
+              "Nobody is on the card, so nothing was sent. The user may have removed everyone on purpose: don't put anyone back or make the card again on your own. Tell them the card is empty and ask who they'd like to invite, or whether to drop the plan. Only call make_plan_with_friends again once they name someone.",
+          };
         case "too_many_tries":
           return { content: "That card has already been tried 3 times, so nothing was sent. Offer to make a fresh one." };
         default:
@@ -400,7 +407,7 @@ export async function runPlanTool(_db: Db, user: User, name: string, input: unkn
         return await sendPlan(_db, user, ctx);
       } catch (error) {
         logError("agents", "plan send failed", error, { user: user.id });
-        return { content: FAILED.replace("Getting the plan ready", "Sending the plan"), isError: true };
+        return { content: SEND_FAILED, isError: true };
       }
     }
     case "get_my_plans": {

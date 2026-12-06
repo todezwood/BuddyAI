@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { DraftPerson } from "@/lib/db/schema";
 import type { PickerView } from "@/lib/chat/types";
 import { friendColor } from "../_components/friend-color";
@@ -37,6 +37,8 @@ export function FriendPicker({ picker, onChange }: { picker: PickerView; onChang
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Card edits are saved one after another, in order, so a "yes" in chat sends what the card shows.
+  const saving = useRef<Promise<void>>(Promise.resolve());
   const nameOf = (id: string) => picker.invitable.find((f) => f.userId === id)?.name ?? picker.people.find((p) => p.userId === id)?.name ?? "";
   const chosen = [...new Set([...selected, ...Object.values(answers).filter(Boolean)])];
   const open = picker.questions.filter((q) => !(q.asked in answers));
@@ -47,6 +49,7 @@ export function FriendPicker({ picker, onChange }: { picker: PickerView; onChang
     setBusy(true);
     setError(null);
     try {
+      await saving.current;
       const res = await fetch(`/api/plans/drafts/${picker.id}/${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -66,7 +69,32 @@ export function FriendPicker({ picker, onChange }: { picker: PickerView; onChang
   const send = (fix?: "even_if_busy" | "ask_again") =>
     call("send", { friendIds: chosen, evenIfBusy: fix === "even_if_busy" || undefined, askAgain: fix === "ask_again" || undefined });
 
-  const toggle = (id: string) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  function save(nextSelected: string[], nextAnswers: Record<string, string>) {
+    const body = JSON.stringify({
+      friendIds: [...new Set([...nextSelected, ...Object.values(nextAnswers).filter(Boolean)])],
+      answered: Object.keys(nextAnswers),
+    });
+    saving.current = saving.current.then(async () => {
+      try {
+        const res = await fetch(`/api/plans/drafts/${picker.id}/select`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+        if (!res.ok) throw new Error(String(res.status));
+      } catch {
+        setError("Couldn't save that change. Tap Send instead of replying yes.");
+      }
+    });
+  }
+
+  const toggle = (id: string) => {
+    const next = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
+    setSelected(next);
+    save(next, answers);
+  };
+
+  const answer = (asked: string, userId: string) => {
+    const next = { ...answers, [asked]: userId };
+    setAnswers(next);
+    save(selected, next);
+  };
 
   if (picker.state !== "pending") {
     const sentTo = picker.people.map((p) => p.name);
@@ -148,7 +176,7 @@ export function FriendPicker({ picker, onChange }: { picker: PickerView; onChang
                   key={o.userId || "neither"}
                   type="button"
                   disabled={busy}
-                  onClick={() => setAnswers((prev) => ({ ...prev, [q.asked]: o.userId }))}
+                  onClick={() => answer(q.asked, o.userId)}
                   aria-pressed={on}
                   className={`flex items-center gap-2 rounded-full border px-3 py-1 text-sm transition active:scale-[0.97] ${on ? "border-accent-deep bg-accent-tint" : "border-line-strong bg-canvas hover:bg-accent-tint"}`}
                 >

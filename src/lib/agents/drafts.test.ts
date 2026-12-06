@@ -15,6 +15,7 @@ import {
   prepareDraft,
   sendDraft,
   sendPendingDraft,
+  updateDraftSelection,
   type Draft,
 } from "./drafts";
 import { zonedTime } from "./slots";
@@ -113,10 +114,13 @@ describe("plan cards: nothing is sent before the user confirms", () => {
   it("puts Buddy's own picks on the card when the user wants Buddy to choose", async () => {
     const { draftOf, jordan, sam } = await setup();
     const draft = await draftOf([], { userTexts: ["find me someone to go with"] });
-    expect(draft.people.map((p) => [p.userId, p.how])).toEqual([
+    // Friend order isn't guaranteed: check who, not in what order.
+    const picks = draft.people.map((p) => [p.userId, p.how]);
+    expect(picks).toHaveLength(2);
+    expect(picks).toEqual(expect.arrayContaining([
       [jordan, "picked"],
       [sam, "picked"],
-    ]);
+    ]));
   });
 
   it("still shows a card with every friend to pick from when Buddy finds no fit", async () => {
@@ -154,7 +158,9 @@ describe("plan cards: nothing is sent before the user confirms", () => {
     expect(await sendPendingDraft(db, deps, { organizerId: alex, historyLength: 10, generation: 0 })).toMatchObject({ kind: "refused", reason: "unresolved" });
     // A tap names exactly one of them.
     const sent = await sendDraft(db, deps, { organizerId: alex, draftId: draft.id, friendIds: [samLee], via: "tap" });
-    expect(sent).toMatchObject({ kind: "tried", result: { kind: "started", inviting: ["Sam"] } });
+    expect(sent).toMatchObject({ kind: "tried", result: { kind: "started", inviting: ["Sam"], inviteeIds: [samLee] } });
+    const invited = await db.select().from(schema.planParticipants).where(eq(schema.planParticipants.role, "invitee"));
+    expect(invited.map((p) => p.userId)).toEqual([samLee]);
   });
 
   it("says so when a named friend is left off because they're already in a plan for it", async () => {
@@ -276,6 +282,57 @@ describe("plan cards: only the user's confirmation sends one", () => {
     const sent = await sendDraft(db, deps, { organizerId: alex, draftId: draft.id, friendIds: [stranger], via: "tap" });
     expect(sent).toMatchObject({ kind: "tried", result: { kind: "unknown_friends" } });
     expect(await counts(db)).toMatchObject({ plans: 0 });
+  });
+
+  it("sends what the card shows when the user edits it and then says yes", async () => {
+    const { db, deps, draftOf, alex, jordan, sam } = await setup();
+    const draft = await draftOf(["Jordan"]);
+    // The user removes Jordan and adds Sam on the card, then replies "yes" in chat.
+    expect(await updateDraftSelection(db, alex, draft.id, { friendIds: [sam], answered: [] }, NOW)).toMatchObject({ people: [{ userId: sam, name: "Sam Park" }] });
+    const sent = await sendPendingDraft(db, deps, { organizerId: alex, historyLength: 10, generation: 0 });
+    expect(sent).toMatchObject({ kind: "tried", result: { kind: "started", inviteeIds: [sam] } });
+    const invited = await db.select().from(schema.planParticipants).where(eq(schema.planParticipants.role, "invitee"));
+    expect(invited.map((p) => p.userId)).toEqual([sam]);
+    expect(invited.map((p) => p.userId)).not.toContain(jordan);
+  });
+
+  it("lets a yes send once the user answers which Sam on the card", async () => {
+    const { db, deps, draftOf, alex, sam } = await setup();
+    const samLee = await addFriend(db, alex, "Sam Lee", "samlee@example.com");
+    const draft = await draftOf(["Sam"]);
+    await updateDraftSelection(db, alex, draft.id, { friendIds: [samLee], answered: ["Sam"] }, NOW);
+    const sent = await sendPendingDraft(db, deps, { organizerId: alex, historyLength: 10, generation: 0 });
+    expect(sent).toMatchObject({ kind: "tried", result: { kind: "started", inviteeIds: [samLee] } });
+    expect(sent.kind === "tried" && sent.result.kind === "started" && sent.result.inviteeIds).not.toContain(sam);
+  });
+
+  it("won't save a card edit that adds someone who isn't a friend, or change a sent card", async () => {
+    const { db, deps, draftOf, alex, jordan, sam } = await setup();
+    const draft = await draftOf(["Jordan"]);
+    const stranger = (await db.insert(schema.users).values({ email: "x@example.com", name: "Stranger" }).returning())[0].id;
+    expect(await updateDraftSelection(db, alex, draft.id, { friendIds: [stranger], answered: [] }, NOW)).toBe("invalid");
+    await sendDraft(db, deps, { organizerId: alex, draftId: draft.id, friendIds: [jordan], via: "tap" });
+    const after = await updateDraftSelection(db, alex, draft.id, { friendIds: [sam], answered: [] }, NOW);
+    expect(after).toMatchObject({ status: "sent", people: [{ userId: jordan }] });
+  });
+
+  it("lists only the friends who were actually asked on a sent card", async () => {
+    const { db, deps, draftOf, alex, jordan, sam } = await setup();
+    const first = await draftOf(["Sam"], { toolUseId: "a" });
+    await sendDraft(db, deps, { organizerId: alex, draftId: first.id, friendIds: [sam], via: "tap" });
+    // Sam is already in a plan for this event; the user adds Sam back on a new card anyway.
+    const second = await draftOf(["Jordan"], { toolUseId: "b", historyLength: 8 });
+    const sent = await sendDraft(db, deps, { organizerId: alex, draftId: second.id, friendIds: [jordan, sam], via: "tap" });
+    expect(sent).toMatchObject({ kind: "tried", result: { kind: "started", inviteeIds: [jordan] } });
+    expect(sent.kind === "tried" && sent.draft.people.map((p) => p.userId)).toEqual([jordan]);
+  });
+
+  it("uses Send anyway and Ask again for that one try only", async () => {
+    const { db, deps, draftOf, alex } = await setup();
+    const draft = await draftOf(["Jordan"]);
+    const stranger = (await db.insert(schema.users).values({ email: "x@example.com", name: "Stranger" }).returning())[0].id;
+    const tried = await sendDraft(db, deps, { organizerId: alex, draftId: draft.id, friendIds: [stranger], evenIfBusy: true, askAgain: true, via: "tap" });
+    expect(tried).toMatchObject({ kind: "tried", draft: { status: "pending", request: { evenIfBusy: false, askAgain: false } } });
   });
 
   it("offers a one-tap fix for a send that didn't go", () => {

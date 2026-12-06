@@ -96,6 +96,8 @@ export type StartPlanResult =
   | {
       kind: "started";
       planId: string;
+      // Exactly who was asked, after anyone already in a live plan for the event was left out.
+      inviteeIds: string[];
       inviting: string[] | null;
       times: number;
       skipped: string[];
@@ -559,6 +561,7 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
   return {
     kind: "started",
     planId,
+    inviteeIds: invites.map((i) => i.userId),
     inviting: namedIds ? invites.map((i) => i.name) : null,
     times: candidates.length,
     skipped,

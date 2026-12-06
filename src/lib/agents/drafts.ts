@@ -278,6 +278,8 @@ export async function sendDraft(
   const friendIds = [...new Set(input.friendIds ?? draft.people.map((p) => p.userId))];
   if (!friendIds.length) return { kind: "refused", reason: "no_one", draft };
 
+  // Send anyway / Ask again count for this attempt only: a later plain Send or "yes" must not
+  // inherit them, so they're never saved on the card.
   const request: DraftRequest = {
     ...draft.request,
     askAgain: draft.request.askAgain || Boolean(input.askAgain),
@@ -290,11 +292,12 @@ export async function sendDraft(
     return { kind: "tried", result, outcome, draft: latest };
   }
 
-  // On success the card shows who was actually asked; a tap may have changed the list.
+  // On success the card shows who was actually asked: a tap may have changed the list, and anyone
+  // already in a live plan for the event was left out.
   let people = draft.people;
   if (result.kind === "started") {
     const friends = await getFriendCards(db, organizerId);
-    people = friendIds.flatMap((id) => {
+    people = result.inviteeIds.flatMap((id) => {
       const kept = draft.people.find((p) => p.userId === id);
       const friend = friends.find((f) => f.userId === id);
       return kept ? [kept] : friend ? [{ userId: id, name: friend.name, how: "exact" as const }] : [];
@@ -305,7 +308,6 @@ export async function sendDraft(
     .set({
       outcome,
       attempts: sql`${schema.planDrafts.attempts} + 1`,
-      request,
       people,
       questions: result.kind === "started" ? [] : draft.questions,
       // A tap is news to Buddy: it's told on the user's next message (draftsForContext).
@@ -316,6 +318,33 @@ export async function sendDraft(
     .returning();
   log("agents", "draft send", { draft: draft.id, via, result: result.kind, people: friendIds.length });
   return { kind: "tried", result, outcome, draft: updated };
+}
+
+// The user changed who's on the card (removed someone, added a friend, or answered "Which Sam?").
+// Saved as they go, so a "yes" in chat sends exactly what the card shows, same as tapping Send.
+// answered: the names whose question the user settled, including by picking Neither.
+export async function updateDraftSelection(
+  db: Db,
+  organizerId: string,
+  id: string,
+  input: { friendIds: string[]; answered: string[] },
+  now: Date,
+): Promise<Draft | "invalid" | undefined> {
+  const draft = await getDraft(db, organizerId, id);
+  if (!draft || draftState(draft, now) !== "pending") return draft;
+  const friends = await getFriendCards(db, organizerId);
+  const friendIds = [...new Set(input.friendIds)];
+  if (friendIds.length > MAX_INVITES || friendIds.some((f) => !friends.some((x) => x.userId === f))) return "invalid";
+  const people = friendIds.map((userId): DraftPerson => {
+    const kept = draft.people.find((p) => p.userId === userId);
+    return kept ?? { userId, name: friends.find((f) => f.userId === userId)!.name, how: "exact" };
+  });
+  const [row] = await db
+    .update(schema.planDrafts)
+    .set({ people, questions: draft.questions.filter((q) => !input.answered.includes(q.asked)), updatedAt: now })
+    .where(and(eq(schema.planDrafts.id, id), eq(schema.planDrafts.organizerId, organizerId), eq(schema.planDrafts.status, "pending")))
+    .returning();
+  return row ?? (await getDraft(db, organizerId, id));
 }
 
 // Cancel from the card. Only a pending draft can be cancelled.
