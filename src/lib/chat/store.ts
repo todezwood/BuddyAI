@@ -26,3 +26,9 @@ export async function appendChatTurns(db: Db, userId: string, turns: BetaMessage
       },
     });
 }
+
+// "Start over": erases the whole conversation. The only change to history that isn't an
+// append, and safe for the same reason: nothing earlier is left for Claude to check against.
+export async function clearChatHistory(db: Db, userId: string) {
+  await db.delete(schema.buddyConversations).where(eq(schema.buddyConversations.userId, userId));
+}

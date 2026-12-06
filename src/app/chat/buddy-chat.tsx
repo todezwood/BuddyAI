@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_MESSAGE_CHARS, type ChatFrame, type ChatItem, type EventCard } from "@/lib/chat/types";
 import { formatPrice, formatWhen, SOURCE_NAMES } from "../_components/format";
+import { startOver } from "./actions";
 
 const SUGGESTIONS = ["What's fun this weekend?", "Any shows I'd like coming up?", "Find me a good food event"];
 
@@ -11,6 +12,7 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -56,6 +58,17 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
       apply({ type: "error", text: "I couldn't reach Buddy. Please try that again." });
     } finally {
       setStatus(null);
+      setBusy(false);
+    }
+  }
+
+  async function clear() {
+    setBusy(true);
+    try {
+      await startOver();
+      setItems([]);
+    } finally {
+      setConfirming(false);
       setBusy(false);
     }
   }
@@ -124,6 +137,25 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
             Send
           </button>
         </form>
+        {items.length > 0 && !busy ? (
+          <div className="flex justify-center gap-3 text-xs text-neutral-500">
+            {confirming ? (
+              <>
+                <span>Erase this conversation?</span>
+                <button onClick={() => void clear()} className="underline">
+                  Erase
+                </button>
+                <button onClick={() => setConfirming(false)} className="underline">
+                  Keep it
+                </button>
+              </>
+            ) : (
+              <button onClick={() => setConfirming(true)} className="underline">
+                Start over
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
     </>
   );

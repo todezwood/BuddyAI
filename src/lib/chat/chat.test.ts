@@ -8,7 +8,7 @@ import { approveCard, saveDraftCard, saveFullProfile } from "@/lib/profile/store
 import { buildTurnContext } from "./context";
 import { shownEventIds, visibleItems } from "./history";
 import { deleteSpotifyData } from "@/lib/music/store";
-import { appendChatTurns, getChatHistory } from "./store";
+import { appendChatTurns, clearChatHistory, getChatHistory } from "./store";
 import { runTool } from "./tools";
 
 function profile(overrides: Partial<FullProfile["basics"]> = {}, notes: string | null = null): FullProfile {
@@ -67,6 +67,17 @@ describe("chat store", () => {
     await appendChatTurns(db, user.id, first);
     await appendChatTurns(db, user.id, [{ role: "user", content: "again" }]);
     expect(await getChatHistory(db, user.id)).toEqual([...first, { role: "user", content: "again" }]);
+  });
+
+  it("starts over with an empty conversation, for this user only", async () => {
+    const { db, user, jordan } = await setup();
+    await appendChatTurns(db, user.id, [{ role: "user", content: "hi" }]);
+    await appendChatTurns(db, jordan, [{ role: "user", content: "yo" }]);
+    await clearChatHistory(db, user.id);
+    expect(await getChatHistory(db, user.id)).toEqual([]);
+    expect(await getChatHistory(db, jordan)).toEqual([{ role: "user", content: "yo" }]);
+    await appendChatTurns(db, user.id, [{ role: "user", content: "fresh" }]);
+    expect(await getChatHistory(db, user.id)).toEqual([{ role: "user", content: "fresh" }]);
   });
 });
 
