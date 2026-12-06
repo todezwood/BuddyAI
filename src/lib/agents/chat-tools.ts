@@ -363,7 +363,7 @@ export function describeSend(sent: ChatSend, draft?: { questions: DraftQuestion[
         case "no_one":
           return {
             content:
-              "Nobody is on the card, so nothing was sent. The user may have removed everyone on purpose: don't put anyone back or make the card again on your own. Tell them the card is empty and ask who they'd like to invite, or whether to drop the plan. Only call make_plan_with_friends again once they name someone.",
+              "Nobody is on the card, so nothing was sent. The user may have removed everyone on purpose: don't put anyone back or make the card again on your own. Tell them the card is empty and ask who they'd like to invite, or whether to drop the plan. Only call make_plan_with_friends again once they name someone or ask you to choose.",
           };
         case "too_many_tries":
           return { content: "That card has already been tried 3 times, so nothing was sent. Offer to make a fresh one." };

@@ -33,6 +33,9 @@ export function FriendPicker({ picker, onChange }: { picker: PickerView; onChang
   const [selected, setSelected] = useState<string[]>(() => picker.people.map((p) => p.userId));
   // For each name that fits several friends, the one the user picked ("" = neither).
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  // The card's own copy: saving an answer clears the question on the server, and a failed send
+  // hands back that saved card, but the user must still see (and can change) who they picked.
+  const [questions] = useState(picker.questions);
   const [adding, setAdding] = useState(picker.empty !== null && picker.people.length === 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +44,7 @@ export function FriendPicker({ picker, onChange }: { picker: PickerView; onChang
   const saving = useRef<Promise<void>>(Promise.resolve());
   const nameOf = (id: string) => picker.invitable.find((f) => f.userId === id)?.name ?? picker.people.find((p) => p.userId === id)?.name ?? "";
   const chosen = [...new Set([...selected, ...Object.values(answers).filter(Boolean)])];
-  const open = picker.questions.filter((q) => !(q.asked in answers));
+  const open = questions.filter((q) => !(q.asked in answers));
   const tooMany = chosen.length > picker.maxInvites;
   const canSend = picker.state === "pending" && picker.canRetry && chosen.length > 0 && !tooMany && open.length === 0 && !busy;
 
@@ -165,7 +168,7 @@ export function FriendPicker({ picker, onChange }: { picker: PickerView; onChang
         </ul>
       ) : null}
 
-      {picker.questions.map((q) => (
+      {questions.map((q) => (
         <div key={q.asked} className="flex flex-col gap-2">
           <p className="text-sm">Which {q.asked}?</p>
           <div className="flex flex-wrap gap-2">
