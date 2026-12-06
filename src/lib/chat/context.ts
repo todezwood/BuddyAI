@@ -1,5 +1,6 @@
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { Db } from "@/lib/db";
+import { draftsForContext } from "@/lib/agents/drafts";
 import { noticesForContext } from "@/lib/agents/store";
 import { getFullProfile } from "@/lib/profile/store";
 
@@ -17,7 +18,7 @@ export type ChatMode = "chat" | "voice";
 const MODE_NOTES: Record<ChatMode, string | null> = {
   chat: null,
   voice:
-    "This message was spoken: it's a speech-to-text transcript and may contain recognition mistakes, so if it's garbled, briefly ask what they meant. Your reply will be read aloud: one to three short sentences, no lists, and never read out links, prices or addresses (any event cards you show appear on their screen). This applies to this reply only.",
+    "This message was spoken: it's a speech-to-text transcript and may contain recognition mistakes, so if it's garbled, briefly ask what they meant. Your reply will be read aloud: one to three short sentences, no lists, and never read out links, prices or addresses (any event cards you show appear on their screen). If you showed a plan card with make_plan_with_friends, say the full names of who's on it and ask for a yes: they may not be looking at the screen. This applies to this reply only.",
 };
 
 function systemText(message: BetaMessageParam) {
@@ -65,6 +66,9 @@ export async function buildTurnContext(
   // Plan suggestions and updates the agent network showed in the chat since the last turn.
   const updates = await noticesForContext(db, user.id, history.length);
   if (updates) lines.push(updates);
+  // Plan cards the user sent or cancelled by tapping, which Buddy can't otherwise see.
+  const taps = await draftsForContext(db, user.id, history.length);
+  if (taps) lines.push(taps);
   const note = MODE_NOTES[mode];
   if (note) lines.push(note);
   return lines.join("\n\n");

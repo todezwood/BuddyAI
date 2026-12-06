@@ -1,15 +1,28 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { MAX_MESSAGE_CHARS, type ChatFrame, type ChatItem, type EventCard } from "@/lib/chat/types";
+import { MAX_MESSAGE_CHARS, type ChatFrame, type ChatItem, type EventCard, type PickerView } from "@/lib/chat/types";
 import { BuddyAvatar } from "../_components/buddy-avatar";
 import { formatPrice, formatWhen, SOURCE_NAMES } from "../_components/format";
 import { startOver } from "./actions";
+import { FriendPicker } from "./friend-picker";
 import { PlanNotice } from "./plan-notice";
 import { ChatLimitReached, streamChat } from "./stream";
 import { usePlanNotices, type PlacedNotice } from "./use-plan-notices";
 import { MicButton } from "./voice/mic-button";
 import { useVoice } from "./voice/use-voice";
+
+// A plan card arrived or changed. The same card is updated in place (Buddy sent it, or it was
+// tapped); a new card replaces any older one still waiting, as on the server.
+function withPicker(items: ChatItem[], picker: PickerView): ChatItem[] {
+  if (items.some((i) => i.kind === "picker" && i.picker.id === picker.id)) {
+    return items.map((i) => (i.kind === "picker" && i.picker.id === picker.id ? { kind: "picker", picker } : i));
+  }
+  const older = items.map((i): ChatItem =>
+    i.kind === "picker" && i.picker.state === "pending" && picker.state === "pending" ? { kind: "picker", picker: { ...i.picker, state: "replaced" } } : i,
+  );
+  return [...older, { kind: "picker", picker }];
+}
 
 const SUGGESTIONS = ["What's fun this weekend?", "Any shows I'd like coming up?", "Find me a good food event"];
 
@@ -43,6 +56,7 @@ export function BuddyChat({
     setItems((prev) => {
       const last = prev.at(-1);
       if (frame.type === "cards") return [...prev, { kind: "cards", cards: frame.cards }];
+      if (frame.type === "picker") return withPicker(prev, frame.picker);
       if (last?.kind === "buddy" && frame.type === "text") {
         return [...prev.slice(0, -1), { kind: "buddy", text: last.text + frame.text }];
       }
@@ -107,7 +121,7 @@ export function BuddyChat({
             .map((n) => (
               <PlanNotice key={n.id} notice={n} withCard={latestForPlan.get(n.plan?.id ?? n.id) === n.id} onPlan={updatePlan} />
             ))}
-          {i < items.length ? <Item item={items[i]} /> : null}
+          {i < items.length ? <Item item={items[i]} onPicker={(picker) => setItems((prev) => withPicker(prev, picker))} /> : null}
         </Fragment>
       ))}
       {status ? (
@@ -221,9 +235,10 @@ function Cards({ cards }: { cards: EventCard[] }) {
   );
 }
 
-// One chat item: something the user said, Buddy's words, or the events Buddy showed.
-function Item({ item }: { item: ChatItem }) {
+// One chat item: something the user said, Buddy's words, the events Buddy showed, or a plan card.
+function Item({ item, onPicker }: { item: ChatItem; onPicker: (picker: PickerView) => void }) {
   if (item.kind === "cards") return <Cards cards={item.cards} />;
+  if (item.kind === "picker") return <FriendPicker key={`${item.picker.id}:${item.picker.state}`} picker={item.picker} onChange={onPicker} />;
   if (item.kind === "user") {
     return (
       <p className="ml-10 w-fit max-w-[85%] animate-pop-in self-end whitespace-pre-wrap rounded-bubble rounded-tr-md bg-ink px-4 py-3 text-white">

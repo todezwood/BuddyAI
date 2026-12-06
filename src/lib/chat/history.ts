@@ -1,7 +1,9 @@
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import type { ChatItem, EventCard } from "./types";
+import type { ChatItem, EventCard, PickerView } from "./types";
 
 const CARDS_TOOL = "show_event_cards";
+// The plan tool that shows a card of who would be asked (see src/lib/agents/drafts.ts).
+const PLAN_TOOL = "make_plan_with_friends";
 
 function resultText(content: unknown) {
   if (typeof content === "string") return content;
@@ -40,9 +42,36 @@ export function shownEventIds(messages: BetaMessageParam[]): string[] {
   return [...new Set([...shownByCall(messages).values()].flat())];
 }
 
-// What the user sees of the stored conversation: their own messages, Buddy's text and the
-// cards Buddy showed. Context system messages, tool results and thinking stay hidden.
-export function visibleItems(messages: BetaMessageParam[], cards: Map<string, EventCard>): ChatItem[] {
+// The make_plan_with_friends calls in the conversation, so the page can load their plan cards.
+export function planToolUseIds(messages: BetaMessageParam[]): string[] {
+  const ids: string[] = [];
+  for (const message of messages) {
+    if (message.role !== "assistant" || typeof message.content === "string") continue;
+    for (const block of message.content) if (block.type === "tool_use" && block.name === PLAN_TOOL) ids.push(block.id);
+  }
+  return ids;
+}
+
+// What the user typed (or said) in this conversation, oldest first: never tool results or
+// Buddy's own words.
+export function userTexts(messages: BetaMessageParam[]): string[] {
+  const texts: string[] = [];
+  for (const message of messages) {
+    if (message.role !== "user") continue;
+    if (typeof message.content === "string") texts.push(message.content);
+    else for (const block of message.content) if (block.type === "text") texts.push(block.text);
+  }
+  return texts.filter((t) => t.trim());
+}
+
+// What the user sees of the stored conversation: their own messages, Buddy's text, the event
+// cards Buddy showed and its plan cards (pickers, keyed by the tool call that showed them).
+// Context system messages, tool results and thinking stay hidden.
+export function visibleItems(
+  messages: BetaMessageParam[],
+  cards: Map<string, EventCard>,
+  pickers: Map<string, PickerView> = new Map(),
+): ChatItem[] {
   const items: ChatItem[] = [];
   const shown = shownByCall(messages);
   const say = (kind: "user" | "buddy", text: string) => {
@@ -63,6 +92,10 @@ export function visibleItems(messages: BetaMessageParam[], cards: Map<string, Ev
       if (message.role === "assistant" && block.type === "tool_use" && block.name === CARDS_TOOL) {
         const picked = (shown.get(block.id) ?? []).flatMap((id) => cards.get(id) ?? []);
         if (picked.length) items.push({ kind: "cards", cards: picked });
+      }
+      if (message.role === "assistant" && block.type === "tool_use" && block.name === PLAN_TOOL) {
+        const picker = pickers.get(block.id);
+        if (picker) items.push({ kind: "picker", picker });
       }
     }
   }

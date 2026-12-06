@@ -1,4 +1,4 @@
-import { and, eq, inArray, like, lt, or } from "drizzle-orm";
+import { and, eq, gt, inArray, like, lt, or, sql } from "drizzle-orm";
 import { schema, type Db } from "@/lib/db";
 import type { PlanSlot } from "@/lib/db/schema";
 import { getFriendCards } from "@/lib/friends/store";
@@ -30,9 +30,9 @@ import { award, generateCandidates, MAX_ROUNDS, nextRound, scoreSlots, slotKey, 
 
 const ROUND_TIMEOUT_MS = 10 * 60 * 1000;
 const PROPOSAL_TTL_MS = 48 * 60 * 60 * 1000;
-const LEAD_MS = 2 * 60 * 60 * 1000;
+export const LEAD_MS = 2 * 60 * 60 * 1000;
 const MAX_ACTIVE_PLANS = 3;
-// Also the most friends Buddy can name at once (the chat tool and POST /api/plans), so a named
+// Also the most friends a plan card can hold (the chat tool and the card's Send), so a named
 // friend is never dropped silently.
 export const MAX_INVITES = 6;
 const DEFAULT_WINDOW_DAYS = 7;
@@ -49,6 +49,16 @@ export type StartPlanInput = {
   durationMinutes?: number | null;
   // Friends the organizer asked for by name; otherwise the organizer's agent picks.
   friendNames?: string[] | null;
+  // Friends the organizer confirmed on a draft card, by user id (names aren't unique). Treated
+  // like named friends. Takes the place of friendNames.
+  friendIds?: string[] | null;
+  // Run every check and pick friends, but write nothing and ask nobody: the result is "ready"
+  // with who would be asked, for the user to confirm on a draft card.
+  check?: boolean;
+  // Sending this pending draft: the plan starts only if the draft is still pending, unexpired
+  // and from the current chat generation, and the draft is marked sent in the same transaction,
+  // so two confirmations at once can't start two plans.
+  draftId?: string | null;
   // The organizer explicitly asked to invite the named friends anyway: an earlier no to this
   // event doesn't hold them back. Someone already in a live or confirmed plan for it is never
   // invited twice.
@@ -71,7 +81,7 @@ export type ExistingPlan = {
 };
 
 // A name Buddy passed that matched a friend only loosely (a typo or a short form).
-export type NameMatch = { asked: string; name: string };
+export type NameMatch = { asked: string; name: string; userId?: string };
 
 // Why no friend could be invited when the organizer's agent was choosing.
 export type NobodyReason = "asked_before" | "cards_rule_out" | "agent_passed";
@@ -107,6 +117,21 @@ export type StartPlanResult =
   // the nights they like, whatever their calendar says.
   | { kind: "no_times"; reason: "busy" | "window" }
   | { kind: "too_many_active" }
+  // check only: who would be asked (full names). named: the organizer chose them.
+  // skipped: named friends already asked about this event, left off (the user can ask again).
+  // alreadyPlanned/alsoWorking: as for "started", friends left out because they're already in a
+  // plan for this event.
+  | {
+      kind: "ready";
+      invitees: { userId: string; name: string }[];
+      named: boolean;
+      matched: NameMatch[];
+      skipped: string[];
+      alreadyPlanned: ExistingPlan[];
+      alsoWorking: boolean;
+    }
+  // The draft being sent was already sent, cancelled, replaced, expired or from an old chat.
+  | { kind: "draft_gone" }
   // Everyone who could be asked is already in a plan for this event with the organizer.
   // plans: those the organizer can see. working: the organizer's own Buddy is also still
   // working on one they can't see yet (a daily-scout plan), so it's described without names.
@@ -175,6 +200,55 @@ export function matchFriend<F extends { name: string }>(friends: F[], raw: strin
   if (close.length) return { friends: close, loose: true };
   const prefix = name.length >= 3 && !name.includes(" ") ? friends.filter((f) => first(f).startsWith(name)) : [];
   return { friends: prefix, loose: prefix.length > 0 };
+}
+
+// The most friends offered when one name fits several: past that, Buddy asks for the full name.
+export const MAX_OPTIONS = 5;
+
+// Names Buddy passed, resolved against the organizer's friends in code (never by a model).
+//   ids: one friend per name that fits exactly one, in order, without repeats
+//   matched: names that fit only loosely (a typo or short form), so the user is told who
+//   ambiguous: names that fit more than one friend, with up to MAX_OPTIONS of them
+//   unknown: names that fit nobody, or more friends than MAX_OPTIONS
+export function resolveFriendNames<F extends { userId: string; name: string }>(friends: F[], names: string[]) {
+  const ids: string[] = [];
+  const matched: NameMatch[] = [];
+  const ambiguous: { asked: string; options: { userId: string; name: string }[] }[] = [];
+  const unknown: string[] = [];
+  for (const raw of names) {
+    const asked = raw.trim();
+    const match = matchFriend(friends, asked);
+    if (match.friends.length === 1) {
+      const [friend] = match.friends;
+      if (!ids.includes(friend.userId)) ids.push(friend.userId);
+      if (match.loose) matched.push({ asked, name: friend.name, userId: friend.userId });
+    } else if (match.friends.length > 1 && match.friends.length <= MAX_OPTIONS) {
+      ambiguous.push({ asked, options: match.friends.map((f) => ({ userId: f.userId, name: f.name })) });
+    } else if (match.friends.length > 1) {
+      ambiguous.push({ asked, options: [] });
+    } else unknown.push(asked);
+  }
+  return { ids, matched, ambiguous, unknown };
+}
+
+// A draft can be sent while it's pending, unexpired, and from the chat as it is now: Start over
+// moves the chat to a new generation, so a draft written by a reply still running from before
+// can't be sent. Compared with the live conversation row, never the draft's own copy.
+async function draftSendable(tx: Tx, draftId: string, organizerId: string, now: Date) {
+  const [row] = await tx
+    .select({ id: schema.planDrafts.id })
+    .from(schema.planDrafts)
+    .where(
+      and(
+        eq(schema.planDrafts.id, draftId),
+        eq(schema.planDrafts.organizerId, organizerId),
+        eq(schema.planDrafts.status, "pending"),
+        gt(schema.planDrafts.expiresAt, now),
+        sql`${schema.planDrafts.generation} = coalesce((select ${schema.buddyConversations.generation} from ${schema.buddyConversations} where ${schema.buddyConversations.userId} = ${organizerId}), 0)`,
+      ),
+    )
+    .for("update");
+  return Boolean(row);
 }
 
 // The organizer's possible times: every slot in the window on nights they like, minus the ones
@@ -276,25 +350,19 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
 
   // Who the organizer named, resolved in code: never left to a model.
   let namedIds: string[] | null = null;
-  const matched: NameMatch[] = [];
-  if (input.friendNames?.length) {
-    const unknown: string[] = [];
-    const ambiguous: string[] = [];
-    const options = new Set<string>();
-    namedIds = [];
-    for (const raw of input.friendNames) {
-      const match = matchFriend(friends, raw);
-      if (match.friends.length === 1) {
-        namedIds.push(match.friends[0].userId);
-        if (match.loose) matched.push({ asked: raw.trim(), name: match.friends[0].name });
-      } else if (match.friends.length) {
-        ambiguous.push(raw);
-        match.friends.forEach((f) => options.add(f.name));
-      } else unknown.push(raw);
+  let matched: NameMatch[] = [];
+  if (input.friendIds?.length) {
+    const ids = new Set(friends.map((f) => f.userId));
+    if (input.friendIds.some((id) => !ids.has(id))) return { kind: "unknown_friends", names: [], known: [...new Set(friends.map((f) => f.name))] };
+    namedIds = [...new Set(input.friendIds)];
+  } else if (input.friendNames?.length) {
+    const resolved = resolveFriendNames(friends, input.friendNames);
+    if (resolved.unknown.length) return { kind: "unknown_friends", names: resolved.unknown, known: [...new Set(friends.map((f) => f.name))] };
+    if (resolved.ambiguous.length) {
+      return { kind: "ambiguous_friends", names: resolved.ambiguous.map((a) => a.asked), options: [...new Set(resolved.ambiguous.flatMap((a) => a.options.map((o) => o.name)))] };
     }
-    if (unknown.length) return { kind: "unknown_friends", names: unknown, known: [...new Set(friends.map((f) => f.name))] };
-    if (ambiguous.length) return { kind: "ambiguous_friends", names: ambiguous, options: [...options] };
-    namedIds = [...new Set(namedIds)];
+    namedIds = resolved.ids;
+    matched = resolved.matched;
   }
   const ignoreCalendar = Boolean(input.ignoreOrganizerCalendar);
 
@@ -401,6 +469,20 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
     if (ruledOut.length) reasons.push("cards_rule_out");
     return { kind: "nobody_fits", reasons: [...reasons, "agent_passed"], names: askedBefore };
   }
+  if (input.check) {
+    const fullName = (id: string) => friends.find((f) => f.userId === id)!.name;
+    const skipped = heldSaidNo.filter((id) => namedIds?.includes(id)).map(nameOf);
+    const elsewhere = heldInPlan.length ? existing!.describe(heldInPlan) : { plans: [], working: false };
+    return {
+      kind: "ready",
+      invitees: picked.map((userId) => ({ userId, name: fullName(userId) })),
+      named: Boolean(namedIds),
+      matched,
+      skipped,
+      alreadyPlanned: elsewhere.plans,
+      alsoWorking: elsewhere.working,
+    };
+  }
   // Each note is written from that one friend's card alone, so nothing from another friend's
   // card can reach them. A failed note just means no note.
   const invites = await Promise.all(
@@ -416,8 +498,10 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
   const expiresAt = event ? new Date(event.startAt.getTime() - LEAD_MS) : shape.windowEnd;
   const planId = await db.transaction(async (tx) => {
     // The active-plan cap, re-checked while holding the organizer's row so two starts at once
-    // can't both slip under it.
+    // can't both slip under it. The same lock makes a draft's two senders (a tap and a "yes")
+    // take turns: the second finds it already sent.
     await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, input.organizerId)).for("update");
+    if (input.draftId && !(await draftSendable(tx, input.draftId, input.organizerId, now))) return "draft_gone" as const;
     if ((await activePlanCount(tx, input.organizerId)) >= MAX_ACTIVE_PLANS) return null;
     const [plan] = await tx
       .insert(schema.plans)
@@ -443,8 +527,15 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
       ...invites.map((i) => ({ planId: plan.id, userId: i.userId, role: "invitee" as const, why: i.why })),
     ]);
     await callForBids(tx, plan, invites.map((i) => i.userId), candidates, 1, firstName(organizerName), brief, now);
+    if (input.draftId) {
+      await tx
+        .update(schema.planDrafts)
+        .set({ status: "sent", planId: plan.id, updatedAt: now })
+        .where(eq(schema.planDrafts.id, input.draftId));
+    }
     return plan.id;
   });
+  if (planId === "draft_gone") return { kind: "draft_gone" };
   if (!planId) return { kind: "too_many_active" };
 
   // Named friends left out because they were already asked about this event; the user can ask again.
