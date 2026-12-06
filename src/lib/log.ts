@@ -43,7 +43,9 @@ export function describeError(error: unknown): Fields {
   for (let depth = 0; depth <= MAX_CAUSES && current !== undefined && current !== null; depth++) {
     const prefix = depth === 0 ? "error" : `cause${depth}`;
     if (!(current instanceof Error)) {
-      out[prefix] = redactSecrets(typeof current === "string" ? current : (safeJson(current) ?? typeof current));
+      // Something thrown that isn't an Error: a string is logged (redacted), anything else only by
+      // type, since an arbitrary object can hold anything.
+      out[prefix] = typeof current === "string" ? redactSecrets(current) : `non-Error ${typeof current}`;
       break;
     }
     out[prefix] = redactSecrets(`${current.name}: ${current.message}`);
@@ -53,14 +55,6 @@ export function describeError(error: unknown): Fields {
     current = current.cause;
   }
   return out;
-}
-
-function safeJson(value: unknown) {
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return undefined;
-  }
 }
 
 // Anthropic SDK errors carry the API request ID, which is what Anthropic support asks for.

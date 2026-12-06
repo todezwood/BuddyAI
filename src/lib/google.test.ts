@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OAuth2Client } from "google-auth-library";
-import { accessTokenFor, fetchCalendarEvents, GoogleReconnectNeeded } from "./google";
+import { accessTokenFor, exchangeCode, fetchCalendarEvents, GoogleEmailNotVerified, GoogleReconnectNeeded } from "./google";
 
 const MIN = new Date("2026-11-28T00:00:00Z");
 const MAX = new Date("2027-01-04T00:00:00Z");
@@ -82,5 +82,22 @@ describe("accessTokenFor", () => {
     stubClientEnv();
     vi.spyOn(OAuth2Client.prototype, "getAccessToken").mockRejectedValue(new Error("invalid_grant"));
     await expect(accessTokenFor("1//FAKE")).rejects.toBeInstanceOf(GoogleReconnectNeeded);
+  });
+});
+
+describe("exchangeCode", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("refuses an account whose email Google hasn't verified, with its own error", async () => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "test-client-id");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "test-client-secret");
+    vi.spyOn(OAuth2Client.prototype, "getToken").mockResolvedValue({ tokens: { id_token: "id" }, res: null } as never);
+    vi.spyOn(OAuth2Client.prototype, "verifyIdToken").mockResolvedValue({
+      getPayload: () => ({ email: "a@example.com", email_verified: false }),
+    } as never);
+    await expect(exchangeCode("code")).rejects.toBeInstanceOf(GoogleEmailNotVerified);
   });
 });

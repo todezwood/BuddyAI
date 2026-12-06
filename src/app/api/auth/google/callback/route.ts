@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { appUrl, exchangeCode } from "@/lib/google";
+import { appUrl, exchangeCode, GoogleEmailNotVerified } from "@/lib/google";
 import { db, schema } from "@/lib/db";
 import { log, logError } from "@/lib/log";
 import { setSession } from "@/lib/session";
@@ -27,6 +27,10 @@ export async function GET(request: Request) {
   try {
     google = await exchangeCode(code);
   } catch (error) {
+    if (error instanceof GoogleEmailNotVerified) {
+      log("auth", "Google email not verified");
+      return NextResponse.redirect(`${appUrl()}/?error=email_unverified`);
+    }
     logError("auth", "Google code exchange failed", error);
     return NextResponse.redirect(`${appUrl()}/?error=google_failed`);
   }

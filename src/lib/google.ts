@@ -58,7 +58,7 @@ export async function exchangeCode(code: string) {
   const payload = ticket.getPayload();
   if (!payload?.email) throw new Error("Google account has no email");
   // Users are matched by email, so an address Google hasn't verified must not sign anyone in.
-  if (payload.email_verified !== true) throw new Error("Google account email is not verified");
+  if (payload.email_verified !== true) throw new GoogleEmailNotVerified("Google account email is not verified");
   return {
     email: payload.email.toLowerCase(),
     name: payload.name ?? payload.email,
@@ -70,6 +70,9 @@ export async function exchangeCode(code: string) {
 
 // The stored Google grant is gone or too narrow; the user has to sign in with Google again.
 export class GoogleReconnectNeeded extends Error {}
+
+// Signing in again won't help until the person verifies their email with Google.
+export class GoogleEmailNotVerified extends Error {}
 
 // google-auth-library's errors keep the request they sent: for a token refresh or a code
 // exchange, that's a form body with the refresh token or the authorization code in it. Anything

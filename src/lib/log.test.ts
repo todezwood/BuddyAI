@@ -74,6 +74,16 @@ describe("logError", () => {
   });
 });
 
+describe("logError with something that isn't an Error", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("logs an object only by its type", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    logError("auth", "failed", { config: { data: "refresh_token=1//FAKE_REFRESH_TOKEN_123" } });
+    expect(spy.mock.calls[0].join(" ")).toBe("[auth] failed error=non-Error object");
+  });
+});
+
 describe("redactSecrets", () => {
   it("hides bearer tokens and OAuth fields", () => {
     expect(redactSecrets("Authorization: Bearer ya29.FAKE_ACCESS_TOKEN_456789")).toBe("Authorization: Bearer [redacted]");
