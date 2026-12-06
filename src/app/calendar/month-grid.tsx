@@ -76,7 +76,7 @@ export function MonthGrid({
             >
               <span
                 className={`flex h-6 w-6 items-center justify-center self-center rounded-full text-xs sm:self-start ${
-                  isToday ? "bg-neutral-900 font-semibold text-white dark:bg-white dark:text-neutral-900" : ""
+                  isToday ? "bg-accent font-semibold text-on-accent" : ""
                 }`}
               >
                 {Number(day.slice(8))}

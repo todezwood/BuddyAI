@@ -7,11 +7,15 @@ import { getOnboardingStage } from "@/lib/profile/store";
 export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-10 px-4 py-16">
-      <header className="flex flex-col gap-3">
-        <h1 className="text-4xl font-semibold tracking-tight">Buddy</h1>
-        <p className="text-lg text-neutral-600 dark:text-neutral-400">
-          Your social agent finds things you&apos;ll love, checks with your friends&apos; agents,
-          finds a time that works, and gets it on the calendar.
+      <header className="flex flex-col gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element -- static brand SVG, nothing to optimize */}
+        <img src="/buddy-mark.svg" alt="Buddy" width={64} height={64} className="animate-blob-breathe" />
+        <h1 className="font-display-soft text-4xl leading-[1.05] font-semibold text-balance sm:text-5xl">
+          Plans with friends, minus the group chat.
+        </h1>
+        <p className="text-lg text-ink-muted">
+          Your Buddy finds things you&apos;ll love, checks with your friends&apos; Buddies, and
+          finds a time that works. You just say yes.
         </p>
       </header>
 
@@ -33,9 +37,9 @@ async function Entry() {
   return (
     <a
       href="/api/auth/google"
-      className="inline-flex w-fit items-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+      className="inline-flex w-fit items-center gap-2 rounded-full px-6 py-3 bg-accent font-semibold text-on-accent transition hover:bg-accent-hover active:scale-[0.97]"
     >
-      Sign in with Google
+      Continue with Google
     </a>
   );
 }

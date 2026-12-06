@@ -22,7 +22,7 @@ export function AddFriendForm() {
         />
         <button
           disabled={pending}
-          className="rounded-full bg-neutral-900 px-5 py-2.5 text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+          className="rounded-full px-5 py-2.5 bg-accent font-semibold text-on-accent transition hover:bg-accent-hover active:scale-[0.97] disabled:opacity-40"
         >
           {pending ? "Sending…" : "Send request"}
         </button>
