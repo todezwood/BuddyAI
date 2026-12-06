@@ -1,0 +1,1 @@
+ALTER TABLE "plans" ADD COLUMN "organizer_calendar_ignored" boolean DEFAULT false NOT NULL;

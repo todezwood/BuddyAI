@@ -12,12 +12,15 @@ import {
   activePlanCount,
   getParticipants,
   getPlan,
+  getPlanView,
   getUserNames,
   lockPlan,
   planBrief,
   postMessage,
+  visibleOthers,
   type Participant,
   type Plan,
+  type PlanView,
 } from "./store";
 import { award, generateCandidates, MAX_ROUNDS, nextRound, scoreSlots, slotKey, type ScoredSlot } from "./slots";
 
@@ -45,29 +48,58 @@ export type StartPlanInput = {
   // Friends the organizer asked for by name; otherwise the organizer's agent picks.
   friendNames?: string[] | null;
   // The organizer explicitly asked to invite the named friends anyway: an earlier no to this
-  // event doesn't hold them back, and the agent doesn't second-guess their cards. Someone
-  // already in a live or confirmed plan for it is never invited twice.
+  // event doesn't hold them back. Someone already in a live or confirmed plan for it is never
+  // invited twice.
   askAgain?: boolean;
+  // The organizer explicitly said to go ahead even though their own calendar shows them busy or
+  // away: their calendar doesn't rule out any time. Friends' calendars still do.
+  ignoreOrganizerCalendar?: boolean;
 };
+
+// A plan for the same event that already includes a friend in scope, as the organizer sees it.
+export type ExistingPlan = {
+  planId: string;
+  title: string;
+  status: PlanView["status"];
+  when: string | null;
+  organizer: string;
+  friendsGoing: string[];
+  waitingOnUser: boolean;
+  proposal: number;
+};
+
+// A name Buddy passed that matched a friend only loosely (a typo or a short form).
+export type NameMatch = { asked: string; name: string };
+
+// Why no friend could be invited when the organizer's agent was choosing.
+export type NobodyReason = "asked_before" | "cards_rule_out" | "agent_passed";
 
 export type StartPlanResult =
   // inviting names only the friends the organizer asked for by name. When the organizer's agent
   // picked from cards it's null: naming them would later reveal who said no.
-  // skipped: named friends who weren't invited this time (the user can ask again).
-  | { kind: "started"; planId: string; inviting: string[] | null; times: number; skipped: string[] }
+  // skipped: named friends already asked about this event (the user can ask again). Never says
+  // how they answered: a decline is private.
+  // alreadyPlanned: plans for this event that already include named friends left out of this one.
+  | { kind: "started"; planId: string; inviting: string[] | null; times: number; skipped: string[]; alreadyPlanned: ExistingPlan[]; matched: NameMatch[] }
   | { kind: "needs_friends" }
   // known: the organizer's friends' names, so Buddy can retry with the right spelling.
   | { kind: "unknown_friends"; names: string[]; known: string[] }
   // A name that fits more than one friend (two Sams): options are their full names.
   | { kind: "ambiguous_friends"; names: string[]; options: string[] }
-  | { kind: "nobody_fits" }
+  // reasons: every reason friends were left out. names: only named friends already asked.
+  | { kind: "nobody_fits"; reasons: NobodyReason[]; names: string[] }
   | { kind: "event_not_found" }
   | { kind: "event_passed" }
   | { kind: "organizer_unavailable"; reason: "busy" | "away" }
-  | { kind: "no_times" }
+  // busy: the organizer's calendar rules out every time; window: no time fits the window and
+  // the nights they like, whatever their calendar says.
+  | { kind: "no_times"; reason: "busy" | "window" }
   | { kind: "too_many_active" }
-  // Every named friend is already in a live or confirmed plan for this event.
-  | { kind: "already_planned" };
+  // Everyone who could be asked is already in a plan for this event with the organizer.
+  // plans: those the organizer can see. working: the organizer's own Buddy is also still
+  // working on one they can't see yet (a daily-scout plan), so it's described without names.
+  // askedBefore: named friends already asked about this event (the user can ask again).
+  | { kind: "already_planned"; plans: ExistingPlan[]; working: boolean; askedBefore: string[]; matched: NameMatch[] };
 
 const UNIX_MS = (d: Date) => d.getTime();
 
@@ -84,21 +116,63 @@ function matchesWord(text: string, needle: string) {
   return b.length > 2 && (a.includes(b) || b.includes(a));
 }
 
-// Case, spacing and accents don't matter; spelling does. A near miss ("Jamar" for "Jarmar")
-// is reported back with the real names rather than guessed, so the wrong friend is never asked.
+// Case, spacing and accents never matter.
 function normalName(name: string) {
   return name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-// Friends a name refers to: an exact full name wins, otherwise every friend with that first name.
-function matchFriend<F extends { name: string }>(friends: F[], raw: string): F[] {
-  const name = normalName(raw);
-  if (!name) return [];
-  const full = friends.filter((f) => normalName(f.name) === name);
-  return full.length ? full : friends.filter((f) => normalName(firstName(f.name)) === name);
+// Edits (insert, delete, substitute, swap two neighbours) to turn a into b.
+export function editDistance(a: string, b: string) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
 }
 
-async function organizerFreeSlots(db: Db, deps: AgentDeps, plan: Pick<Plan, "organizerId" | "windowStart" | "windowEnd" | "startHour" | "durationMinutes">) {
+// How far off a name may be and still count as a typo, first letter kept: none for 3 letters
+// or fewer ("Sam" is never "Pam"), one for up to 5 ("Jamar" → "Jarmar"), two beyond.
+function typoBudget(name: string) {
+  const letters = name.replace(/\s/g, "").length;
+  return letters <= 3 ? 0 : letters <= 5 ? 1 : 2;
+}
+
+// Friends a name refers to, in tiers; the first tier with any match wins:
+//   1. the exact full name   2. the exact first name   3. a close spelling of either (a typo)
+//   4. the start of a first name, 3+ letters ("Sam" → "Samantha")
+// loose is true for tiers 3 and 4, so Buddy tells the user which friend it took them to mean.
+// More than one friend in the winning tier is ambiguous and goes back to the user.
+export function matchFriend<F extends { name: string }>(friends: F[], raw: string): { friends: F[]; loose: boolean } {
+  const name = normalName(raw);
+  if (!name) return { friends: [], loose: false };
+  const full = (f: F) => normalName(f.name);
+  const first = (f: F) => normalName(firstName(f.name));
+  const exact = friends.filter((f) => full(f) === name);
+  if (exact.length) return { friends: exact, loose: false };
+  const byFirst = friends.filter((f) => first(f) === name);
+  if (byFirst.length) return { friends: byFirst, loose: false };
+  const budget = typoBudget(name);
+  // A typo keeps the first letter: "Gordon" is someone else, not Jordan.
+  const close = budget
+    ? friends.filter((f) => first(f)[0] === name[0] && Math.min(editDistance(name, full(f)), editDistance(name, first(f))) <= budget)
+    : [];
+  if (close.length) return { friends: close, loose: true };
+  const prefix = name.length >= 3 && !name.includes(" ") ? friends.filter((f) => first(f).startsWith(name)) : [];
+  return { friends: prefix, loose: prefix.length > 0 };
+}
+
+// The organizer's possible times: every slot in the window on nights they like, minus the ones
+// their calendar rules out, unless they said to go ahead anyway. total is the count before the
+// calendar, so "no times" can say whether the calendar or the window was the problem.
+async function organizerFreeSlots(
+  db: Db,
+  deps: AgentDeps,
+  plan: Pick<Plan, "organizerId" | "windowStart" | "windowEnd" | "startHour" | "durationMinutes" | "organizerCalendarIgnored">,
+) {
   const profile = await getFullProfile(db, plan.organizerId);
   const all = generateCandidates({
     windowStart: plan.windowStart!,
@@ -110,20 +184,82 @@ async function organizerFreeSlots(db: Db, deps: AgentDeps, plan: Pick<Plan, "org
     weekends: profile?.basics.weekends ?? true,
   });
   const availability = await checkAvailability(deps.calendar, plan.organizerId, all);
+  const kept = plan.organizerCalendarIgnored ? availability.slots : availability.slots.filter((s) => s.verdict === "free" || s.verdict === "unknown");
+  return { slots: kept.map(({ start, end }) => ({ start, end })), total: all.length, connected: availability.connected };
+}
+
+const LIVE = ["screening", "negotiating", "proposed", "confirmed"];
+
+function existingPlan(view: PlanView): ExistingPlan {
   return {
-    slots: availability.slots.filter((s) => s.verdict === "free" || s.verdict === "unknown").map(({ start, end }) => ({ start, end })),
-    connected: availability.connected,
+    planId: view.id,
+    title: view.title,
+    status: view.status,
+    when: view.when,
+    organizer: view.role === "organizer" ? "the user" : view.organizerName,
+    friendsGoing: [...view.others].sort(),
+    waitingOnUser: view.canRespond,
+    proposal: view.proposal,
   };
+}
+
+// Plans for this event that the organizer is part of, and which friends each one holds back.
+//   inPlan:  friends already in one of them (never invited twice), mapped to those plans. Plans
+//            the organizer started count whether or not they can see them yet (their own Buddy
+//            is working on it). A friend's plan counts only once the organizer can see it, and
+//            only for the people it shows them, so an invite they haven't been shown stays hidden.
+//   saidNo:  friends who said no in a finished plan the organizer started for it. Reported only
+//            as "already asked": how they answered stays private.
+async function plansForEvent(db: Db, organizerId: string, eventId: string) {
+  const mine = await db
+    .select({ plan: schema.plans, role: schema.planParticipants.role, humanStatus: schema.planParticipants.humanStatus })
+    .from(schema.planParticipants)
+    .innerJoin(schema.plans, eq(schema.plans.id, schema.planParticipants.planId))
+    .where(and(eq(schema.plans.eventId, eventId), eq(schema.planParticipants.userId, organizerId)));
+  const inPlan = new Map<string, Set<string>>();
+  const saidNo = new Set<string>();
+  const views = new Map<string, PlanView | null>();
+  const hold = (userId: string, planId: string) => inPlan.set(userId, (inPlan.get(userId) ?? new Set()).add(planId));
+  for (const { plan, role, humanStatus } of mine) {
+    const live = LIVE.includes(plan.status);
+    const parts = await getParticipants(db, plan.id);
+    if (role === "organizer") {
+      for (const r of parts) {
+        if (r.userId === organizerId) continue;
+        // Everyone invited to a plan that's still going counts as in it, whatever they or their
+        // agent answered: telling them apart would reveal who passed before anything is decided.
+        if (live) hold(r.userId, plan.id);
+        // Once it's over, a no holds them back from this event; someone whose plan just ran out
+        // of time can be asked again.
+        else if (r.humanStatus === "declined" || r.interested === false) saidNo.add(r.userId);
+      }
+      if (live) views.set(plan.id, await getPlanView(db, plan.id, organizerId));
+    } else if (live && humanStatus !== "declined") {
+      const view = await getPlanView(db, plan.id, organizerId);
+      if (!view) continue;
+      views.set(plan.id, view);
+      hold(plan.organizerId, plan.id);
+      for (const other of visibleOthers(parts, organizerId)) hold(other.userId, plan.id);
+    }
+  }
+  // The plans holding back these friends: the ones the organizer can see, and whether their own
+  // Buddy is working on one they can't see yet.
+  const describe = (friendIds: string[]) => {
+    const ids = new Set(friendIds.flatMap((id) => [...(inPlan.get(id) ?? [])]));
+    const shown = [...ids].map((id) => views.get(id)).filter((v): v is PlanView => Boolean(v));
+    return { plans: shown.map(existingPlan), working: shown.length < ids.size };
+  };
+  return { inPlan, saidNo, describe };
 }
 
 export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput): Promise<StartPlanResult> {
   const now = deps.now();
-  if ((await activePlanCount(db, input.organizerId)) >= MAX_ACTIVE_PLANS) return { kind: "too_many_active" };
-
   const friends = await getFriendCards(db, input.organizerId);
   if (!friends.length) return { kind: "needs_friends" };
 
+  // Who the organizer named, resolved in code: never left to a model.
   let namedIds: string[] | null = null;
+  const matched: NameMatch[] = [];
   if (input.friendNames?.length) {
     const unknown: string[] = [];
     const ambiguous: string[] = [];
@@ -131,15 +267,19 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
     namedIds = [];
     for (const raw of input.friendNames) {
       const match = matchFriend(friends, raw);
-      if (match.length === 1) namedIds.push(match[0].userId);
-      else if (match.length) {
+      if (match.friends.length === 1) {
+        namedIds.push(match.friends[0].userId);
+        if (match.loose) matched.push({ asked: raw.trim(), name: match.friends[0].name });
+      } else if (match.friends.length) {
         ambiguous.push(raw);
-        match.forEach((f) => options.add(f.name));
+        match.friends.forEach((f) => options.add(f.name));
       } else unknown.push(raw);
     }
     if (unknown.length) return { kind: "unknown_friends", names: unknown, known: [...new Set(friends.map((f) => f.name))] };
     if (ambiguous.length) return { kind: "ambiguous_friends", names: ambiguous, options: [...options] };
+    namedIds = [...new Set(namedIds)];
   }
+  const ignoreCalendar = Boolean(input.ignoreOrganizerCalendar);
 
   // The plan's shape: a fixed-time event, or a flexible activity over a window.
   let event: typeof schema.events.$inferSelect | undefined;
@@ -161,7 +301,42 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
     windowEnd: input.windowEnd ?? new Date(now.getTime() + DEFAULT_WINDOW_DAYS * 24 * 3600_000),
     startHour: input.startHour ?? 19,
     durationMinutes,
+    organizerCalendarIgnored: ignoreCalendar,
   };
+
+  // Who could possibly come. Never invite someone twice to an event: not while they're part of
+  // a live or confirmed plan for it with the organizer, and not after they (or their agent) said
+  // no, unless the organizer explicitly asks again. Someone whose earlier plan just ran out of
+  // time can be asked again. Checked before the calendar, so an existing plan is reported even
+  // when the organizer is busy then.
+  const askAgain = Boolean(input.askAgain && namedIds);
+  const existing = event ? await plansForEvent(db, input.organizerId, event.id) : null;
+  const inPlan = (id: string) => Boolean(existing?.inPlan.has(id));
+  const saidNo = (id: string) => !askAgain && Boolean(existing?.saidNo.has(id));
+  const nameOf = (id: string) => firstName(friends.find((f) => f.userId === id)!.name);
+  const scope = namedIds ?? friends.map((f) => f.userId);
+  const heldInPlan = scope.filter(inPlan);
+  const heldSaidNo = scope.filter((id) => !inPlan(id) && saidNo(id));
+  // Only named friends are ever named back: for friends the agent would have picked, saying who
+  // was held back would tell the organizer who said no.
+  const askedBefore = namedIds ? heldSaidNo.map(nameOf) : [];
+
+  const title = event?.title ?? input.activity?.trim() ?? "Hang out";
+  // Luma tags are someone's search words, not the event's (see planBrief).
+  const topics = [title, input.activity ?? "", ...(event && event.source !== "luma" ? event.tags : [])].filter(Boolean);
+  const free = scope.filter((id) => !inPlan(id) && !saidNo(id));
+  // Named friends are the organizer's call: no card check. Otherwise never someone whose card rules it out.
+  const ruledOut = namedIds ? [] : free.filter((id) => friends.find((f) => f.userId === id)!.card.notInto.some((no) => topics.some((t) => matchesWord(t, no))));
+  const eligible = friends.filter((f) => free.includes(f.userId) && !ruledOut.includes(f.userId));
+  if (!eligible.length) {
+    if (heldInPlan.length) return { kind: "already_planned", ...existing!.describe(heldInPlan), askedBefore, matched };
+    const reasons: NobodyReason[] = [];
+    if (heldSaidNo.length) reasons.push("asked_before");
+    if (ruledOut.length) reasons.push("cards_rule_out");
+    return { kind: "nobody_fits", reasons, names: askedBefore };
+  }
+  // After the checks above, so a plan that already exists is reported even at the cap.
+  if ((await activePlanCount(db, input.organizerId)) >= MAX_ACTIVE_PLANS) return { kind: "too_many_active" };
 
   let candidates: PlanSlot[];
   let organizerCalendar: boolean;
@@ -169,17 +344,16 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
     const slot = { start: event.startAt.toISOString(), end: new Date(event.startAt.getTime() + durationMinutes * 60_000).toISOString() };
     const mine = await checkAvailability(deps.calendar, input.organizerId, [slot]);
     const verdict = mine.slots[0].verdict;
-    if (verdict === "busy" || verdict === "away") return { kind: "organizer_unavailable", reason: verdict };
+    if (!ignoreCalendar && (verdict === "busy" || verdict === "away")) return { kind: "organizer_unavailable", reason: verdict };
     candidates = [slot];
     organizerCalendar = mine.connected;
   } else {
     const free = await organizerFreeSlots(db, deps, shape);
     candidates = nextRound(free.slots, []);
     organizerCalendar = free.connected;
-    if (!candidates.length) return { kind: "no_times" };
+    if (!candidates.length) return { kind: "no_times", reason: free.total && !ignoreCalendar ? "busy" : "window" };
   }
 
-  const title = event?.title ?? input.activity?.trim() ?? "Hang out";
   const brief = await planBrief(db, {
     kind: event ? "event" : "flexible",
     title,
@@ -188,61 +362,23 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
     eventId: event?.id ?? null,
   } as Plan);
 
-  // Friends who could possibly come. Never invite someone twice to an event: not while they're
-  // part of a live or confirmed plan for it, and not after they (or their agent) said no,
-  // unless the organizer explicitly asks again. Someone whose earlier plan just ran out of
-  // time can be asked again. When the agent is choosing, never someone whose card rules it out.
-  const askAgain = Boolean(input.askAgain && namedIds);
-  const inPlan = new Set<string>();
-  const saidNo = new Set<string>();
-  if (event) {
-    const rows = await db
-      .select({
-        userId: schema.planParticipants.userId,
-        status: schema.plans.status,
-        humanStatus: schema.planParticipants.humanStatus,
-        interested: schema.planParticipants.interested,
-        taskState: schema.planParticipants.taskState,
-      })
-      .from(schema.planParticipants)
-      .innerJoin(schema.plans, eq(schema.plans.id, schema.planParticipants.planId))
-      .where(and(eq(schema.plans.eventId, event.id), eq(schema.plans.organizerId, input.organizerId)));
-    for (const r of rows) {
-      const no = r.humanStatus === "declined" || r.interested === false;
-      if (no) saidNo.add(r.userId);
-      const live = ["screening", "negotiating", "proposed", "confirmed"].includes(r.status);
-      if (live && !no && r.taskState !== "failed" && r.taskState !== "canceled") inPlan.add(r.userId);
-      // Without an explicit ask, any live plan for this event holds them back.
-      else if (live && !askAgain) saidNo.add(r.userId);
-    }
-  }
-  const heldBack = (id: string) => inPlan.has(id) || (!askAgain && saidNo.has(id));
-  // Luma tags are someone's search words, not the event's (see planBrief).
-  const topics = [title, input.activity ?? "", ...(event && event.source !== "luma" ? event.tags : [])].filter(Boolean);
-  const eligible = friends.filter((f) => {
-    if (heldBack(f.userId)) return false;
-    if (namedIds) return namedIds.includes(f.userId);
-    return !f.card.notInto.some((no) => topics.some((t) => matchesWord(t, no)));
-  });
-  if (!eligible.length) {
-    if (namedIds?.length && namedIds.every((id) => inPlan.has(id))) return { kind: "already_planned" };
-    return { kind: "nobody_fits" };
-  }
-
   const organizerName = (await getUserNames(db, [input.organizerId])).get(input.organizerId)?.name ?? "A friend";
   // Short ids the model can copy reliably, mapped back to user ids in code.
   const shortIds = new Map(eligible.map((f, i) => [`f${i}`, f.userId]));
-  // When the organizer insists, their call stands: no model veto.
-  const pick = askAgain
+  // Named friends are invited as named; only when the organizer's agent is choosing does a
+  // model pick, from the cards.
+  const pick = namedIds
     ? { invite: [...shortIds.keys()].map((friendId) => ({ friendId })) }
     : await deps.decider.pickFriends({
         plan: brief,
         organizerName: firstName(organizerName),
         friends: eligible.map((f, i) => ({ id: `f${i}`, name: firstName(f.name), card: f.card })),
-        namedIds: namedIds ? eligible.flatMap((f, i) => (namedIds.includes(f.userId) ? [`f${i}`] : [])) : null,
       });
   const picked = [...new Set(pick.invite.filter((i) => shortIds.has(i.friendId)).map((i) => shortIds.get(i.friendId)!))].slice(0, MAX_INVITES);
-  if (!picked.length) return { kind: "nobody_fits" };
+  if (!picked.length) {
+    if (heldInPlan.length) return { kind: "already_planned", ...existing!.describe(heldInPlan), askedBefore, matched };
+    return { kind: "nobody_fits", reasons: ["agent_passed"], names: [] };
+  }
   // Each note is written from that one friend's card alone, so nothing from another friend's
   // card can reach them. A failed note just means no note.
   const invites = await Promise.all(
@@ -274,6 +410,7 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
         windowEnd: event ? null : shape.windowEnd,
         startHour: event ? null : shape.startHour,
         durationMinutes,
+        organizerCalendarIgnored: ignoreCalendar,
         candidates,
         roundDeadline: new Date(now.getTime() + ROUND_TIMEOUT_MS),
         expiresAt,
@@ -288,17 +425,22 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
   });
   if (!planId) return { kind: "too_many_active" };
 
-  const skipped = namedIds
-    ? [...new Set(namedIds)].filter((id) => !picked.includes(id)).map((id) => firstName(friends.find((f) => f.userId === id)!.name))
-    : [];
+  // Named friends left out because they were already asked about this event; the user can ask again.
+  const skipped = heldSaidNo.filter((id) => namedIds?.includes(id)).map(nameOf);
+  // Plans for this event the user can see that already include friends left out of this one.
+  const alreadyPlanned = heldInPlan.length ? existing!.describe(heldInPlan).plans : [];
   log("agents", "plan started", {
     plan: planId,
     origin: input.origin,
     kind: event ? "event" : "flexible",
     invited: invites.length,
     times: candidates.length,
+    named: namedIds?.length,
+    matched: matched.length || undefined,
     askAgain: askAgain || undefined,
+    ignoreCalendar: ignoreCalendar || undefined,
     skipped: skipped.length || undefined,
+    inOtherPlan: heldInPlan.length || undefined,
   });
   return {
     kind: "started",
@@ -306,6 +448,8 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
     inviting: namedIds ? invites.map((i) => i.name) : null,
     times: candidates.length,
     skipped,
+    alreadyPlanned,
+    matched,
   };
 }
 
@@ -379,6 +523,7 @@ export async function tally(db: Db, deps: AgentDeps, planId: string): Promise<vo
 
   // Network calls (the organizer's calendar) happen before taking the lock.
   let more: { slots: PlanSlot[]; connected: boolean } | null = null;
+  // Honors the organizer's "go ahead anyway" (organizerCalendarIgnored) in every round.
   if (first.action === "next_round") {
     const tried = [...before.tried, ...before.candidates];
     const free = await organizerFreeSlots(db, deps, before);

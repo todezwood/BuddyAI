@@ -5,7 +5,8 @@ import type { SlotVerdict } from "./calendar";
 // The judgment calls agents make with a model. Everything else (who is free, which slot wins,
 // what state a plan is in) is plain code. Each input carries exactly what that agent may see:
 //   pickFriends: the plan and friends' Friend Cards; no Full Profile at all, not even the
-//                organizer's. It only chooses; it writes nothing anyone sees.
+//                organizer's. It only chooses, and only when the organizer named nobody: named
+//                friends are invited in code. It writes nothing anyone sees.
 //   writeWhy:    the plan and ONE friend's card, for the note only that friend sees, so no other
 //                friend's card can leak into it
 //   screen:      the invitee's own Full Profile and calendar notes, the plan as JSON, and the
@@ -42,7 +43,7 @@ export type NoticeInput = {
 export type ScoutEvent = { id: string; title: string; when: string; venue: string | null; price: string | null; tags: string[] };
 
 export interface Decider {
-  pickFriends(input: { plan: PlanBrief; organizerName: string; friends: FriendOption[]; namedIds: string[] | null }): Promise<FriendPick>;
+  pickFriends(input: { plan: PlanBrief; organizerName: string; friends: FriendOption[] }): Promise<FriendPick>;
   writeWhy(input: { plan: PlanBrief; organizerName: string; friend: { name: string; card: FriendCard } }): Promise<string>;
   screen(input: ScreenInput): Promise<Screen>;
   writeNotice(input: NoticeInput): Promise<string>;

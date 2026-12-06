@@ -14,6 +14,8 @@ const Body = z.object({
   startHour: z.number().int().min(6).max(23).optional(),
   // Invite the named friends even if they said no to this event before.
   askAgain: z.boolean().optional(),
+  // Go ahead even though the user's own calendar shows them busy or away then.
+  evenIfBusy: z.boolean().optional(),
 });
 
 // The signed-in user's plans, as they're allowed to see them.
@@ -44,6 +46,7 @@ export async function POST(request: Request) {
       windowEnd: body.data.before ? new Date(body.data.before) : null,
       startHour: body.data.startHour,
       askAgain: Boolean(body.data.askAgain && body.data.friends?.length),
+      ignoreOrganizerCalendar: Boolean(body.data.evenIfBusy),
     });
     return Response.json(result);
   } catch (error) {
