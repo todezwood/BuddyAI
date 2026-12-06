@@ -123,9 +123,15 @@ const rows = pairs.map(([fg, bg, kind, allowed, note]) => {
 });
 
 // Run as a CLI only when executed directly (works with spaces/symlinks in the path).
-const isMain =
-  Boolean(process.argv[1]) &&
-  realpathSync(path.resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+function isEntrypoint() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(path.resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false; // argv[1] isn't a file (e.g. `node -e`): we were imported, stay silent
+  }
+}
+const isMain = isEntrypoint();
 if (isMain) {
   const md = process.argv.includes("--md");
   if (md) {
