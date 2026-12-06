@@ -8,7 +8,7 @@ import { approveCard, saveDraftCard, saveFullProfile } from "@/lib/profile/store
 import { buildTurnContext } from "./context";
 import { shownEventIds, visibleItems } from "./history";
 import { deleteSpotifyData } from "@/lib/music/store";
-import { appendChatTurns, getChatHistory } from "./store";
+import { appendChatTurns, clearChatHistory, getChatHistory, getChatState } from "./store";
 import { runTool } from "./tools";
 
 function profile(overrides: Partial<FullProfile["basics"]> = {}, notes: string | null = null): FullProfile {
@@ -67,6 +67,39 @@ describe("chat store", () => {
     await appendChatTurns(db, user.id, first);
     await appendChatTurns(db, user.id, [{ role: "user", content: "again" }]);
     expect(await getChatHistory(db, user.id)).toEqual([...first, { role: "user", content: "again" }]);
+  });
+
+  it("starts over with an empty conversation, for this user only", async () => {
+    const { db, user, jordan } = await setup();
+    await appendChatTurns(db, user.id, [{ role: "user", content: "hi" }]);
+    await appendChatTurns(db, jordan, [{ role: "user", content: "yo" }]);
+    await clearChatHistory(db, user.id);
+    expect(await getChatHistory(db, user.id)).toEqual([]);
+    expect(await getChatHistory(db, jordan)).toEqual([{ role: "user", content: "yo" }]);
+    await appendChatTurns(db, user.id, [{ role: "user", content: "fresh" }]);
+    expect(await getChatHistory(db, user.id)).toEqual([{ role: "user", content: "fresh" }]);
+  });
+
+  it("doesn't store a round that started before Start over", async () => {
+    const { db, user } = await setup();
+    // Round 1 starts on an empty conversation, then the user erases it mid-reply.
+    const before = await getChatState(db, user.id);
+    await clearChatHistory(db, user.id);
+    expect(await appendChatTurns(db, user.id, [{ role: "user", content: "old" }], before.generation)).toBe(false);
+    expect(await getChatHistory(db, user.id)).toEqual([]);
+
+    // Same when the conversation already had turns.
+    const now = await getChatState(db, user.id);
+    expect(await appendChatTurns(db, user.id, [{ role: "user", content: "a" }], now.generation)).toBe(true);
+    const mid = await getChatState(db, user.id);
+    await clearChatHistory(db, user.id);
+    expect(await appendChatTurns(db, user.id, [{ role: "user", content: "b" }], mid.generation)).toBe(false);
+    expect(await getChatHistory(db, user.id)).toEqual([]);
+
+    // A round that starts after Start over is stored.
+    const after = await getChatState(db, user.id);
+    expect(await appendChatTurns(db, user.id, [{ role: "user", content: "c" }], after.generation)).toBe(true);
+    expect(await getChatHistory(db, user.id)).toEqual([{ role: "user", content: "c" }]);
   });
 });
 

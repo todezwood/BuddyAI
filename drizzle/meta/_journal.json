@@ -43,6 +43,13 @@
       "when": 1796514512158,
       "tag": "0005_buddy_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796519982606,
+      "tag": "0006_chat_generation",
+      "breakpoints": true
     }
   ]
 }

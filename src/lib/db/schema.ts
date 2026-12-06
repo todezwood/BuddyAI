@@ -40,6 +40,8 @@ export const buddyConversations = pgTable("buddy_conversations", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   messages: jsonb("messages").$type<BetaMessageParam[]>().notNull().default([]),
+  // Goes up on every Start over, so a round that began before it can tell and not store itself.
+  generation: integer("generation").notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

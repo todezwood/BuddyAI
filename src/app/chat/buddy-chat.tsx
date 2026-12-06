@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { MAX_MESSAGE_CHARS, type ChatFrame, type ChatItem, type EventCard } from "@/lib/chat/types";
 import { formatPrice, formatWhen, SOURCE_NAMES } from "../_components/format";
+import { startOver } from "./actions";
 
 const SUGGESTIONS = ["What's fun this weekend?", "Any shows I'd like coming up?", "Find me a good food event"];
 
@@ -11,10 +12,11 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
-
+  const [confirming, setConfirming] = useState(false);
+  // Follow the conversation to the very bottom of the page: scrolling to the last message alone
+  // leaves it hidden behind the sticky message box and the tab bar.
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
   }, [items, status]);
 
   function apply(frame: ChatFrame) {
@@ -60,6 +62,19 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
     }
   }
 
+  async function clear() {
+    setBusy(true);
+    try {
+      await startOver();
+      setItems([]);
+    } catch {
+      apply({ type: "error", text: "I couldn't start over just now. Please try again." });
+    } finally {
+      setConfirming(false);
+      setBusy(false);
+    }
+  }
+
   function submit(text: string) {
     const clean = text.trim();
     if (!clean || busy) return;
@@ -86,9 +101,8 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
         ),
       )}
       {status ? <p className="text-sm text-neutral-500">{status}</p> : null}
-      <div ref={bottom} />
 
-      <div className="sticky bottom-20 mt-auto flex flex-col gap-2 bg-background pt-4">
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] mt-auto flex flex-col gap-2 bg-background pb-4 pt-4">
         {items.length === 0 && !busy ? (
           <div className="flex flex-wrap gap-2">
             {SUGGESTIONS.map((s) => (
@@ -124,6 +138,25 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
             Send
           </button>
         </form>
+        {items.length > 0 && !busy ? (
+          <div className="flex justify-center gap-3 text-xs text-neutral-500">
+            {confirming ? (
+              <>
+                <span>Erase this conversation?</span>
+                <button onClick={() => void clear()} className="underline">
+                  Erase
+                </button>
+                <button onClick={() => setConfirming(false)} className="underline">
+                  Keep it
+                </button>
+              </>
+            ) : (
+              <button onClick={() => setConfirming(true)} className="underline">
+                Start over
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
     </>
   );
