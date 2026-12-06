@@ -8,6 +8,7 @@
 // Exit code is 1 if any pairing marked "allowed" misses its threshold.
 // Keep the palette here in sync with brand/tokens/buddy-theme.css.
 
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -122,7 +123,9 @@ const rows = pairs.map(([fg, bg, kind, allowed, note]) => {
 });
 
 // Run as a CLI only when executed directly (works with spaces/symlinks in the path).
-const isMain = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isMain =
+  Boolean(process.argv[1]) &&
+  realpathSync(path.resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
 if (isMain) {
   const md = process.argv.includes("--md");
   if (md) {
