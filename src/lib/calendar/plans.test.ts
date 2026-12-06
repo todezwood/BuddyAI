@@ -24,14 +24,20 @@ async function setup() {
     })
     .returning();
 
-  async function plan(from: string, to: string, status: "scheduled" | "accepted", finalStart: Date | null) {
+  async function plan(
+    from: string,
+    to: string,
+    status: "scheduled" | "accepted",
+    finalStart: Date | null,
+    finalEnd: Date | null = null,
+  ) {
     const [inv] = await db
       .insert(schema.invitations)
       .values({ eventId: event.id, fromUser: from, toUser: to, reason: "you both like techno", status })
       .returning();
     await db
       .insert(schema.negotiations)
-      .values({ invitationId: inv.id, finalStart, finalEnd: null, calendarEventId: finalStart ? "gcal-1" : null });
+      .values({ invitationId: inv.id, finalStart, finalEnd, calendarEventId: finalStart ? "gcal-1" : null });
     return inv.id;
   }
 
@@ -58,6 +64,14 @@ describe("getScheduledPlans", () => {
     const { db, alex, jordan, plan } = await setup();
     await plan(alex, jordan, "accepted", null);
     await plan(alex, jordan, "scheduled", new Date("2027-02-01T05:00:00Z"));
+    await plan(alex, jordan, "scheduled", new Date("2026-11-20T05:00:00Z"));
+    await plan(alex, jordan, "scheduled", new Date("2026-11-20T05:00:00Z"), new Date("2026-11-30T05:00:00Z"));
     expect(await getScheduledPlans(db, alex, FROM, TO)).toEqual([]);
+  });
+
+  it("includes a plan that started before the window and is still running", async () => {
+    const { db, alex, jordan, plan } = await setup();
+    await plan(alex, jordan, "scheduled", new Date("2026-11-28T17:00:00Z"), new Date("2026-12-02T17:00:00Z"));
+    expect(await getScheduledPlans(db, alex, FROM, TO)).toHaveLength(1);
   });
 });

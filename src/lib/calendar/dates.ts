@@ -4,8 +4,10 @@
 export const DEFAULT_TZ = "America/Los_Angeles";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
-const DAY_RE = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+// Years 1970–2999 only: the URL decides the month, and years near 9999 would roll over into
+// "+010000" ISO strings that the key math can't read.
+const MONTH_RE = /^(19[7-9]\d|2\d{3})-(0[1-9]|1[0-2])$/;
+const DAY_RE = /^(19[7-9]\d|2\d{3})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 export function isMonthKey(value: unknown): value is string {
   return typeof value === "string" && MONTH_RE.test(value);

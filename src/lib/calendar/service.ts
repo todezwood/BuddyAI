@@ -4,13 +4,19 @@ import { schema, type Db } from "@/lib/db";
 import { GoogleReconnectNeeded, listCalendarEvents } from "@/lib/google";
 import { logError } from "@/lib/log";
 import { SOURCE_NAMES } from "@/lib/events/types";
+import { MUSIC_WINDOW_DAYS } from "@/lib/events/ingest";
 import { findShowsForUser } from "@/lib/music/service";
 import { getSpotifyConnection } from "@/lib/music/store";
 import { DEFAULT_TZ, monthGrid, utcWindow } from "./dates";
 import { mergeCalendar, toItemsFromGoogle, toItemsFromPlans, toItemsFromShows, type CalendarItem } from "./merge";
 import { getScheduledPlans } from "./plans";
 
-export type CalendarWarning = "google_not_connected" | "google_reconnect" | "google_error" | "shows_error";
+export type CalendarWarning =
+  | "google_not_connected"
+  | "google_reconnect"
+  | "google_error"
+  | "plans_error"
+  | "shows_error";
 
 export type CalendarMonth = {
   weeks: string[][];
@@ -39,11 +45,15 @@ export async function getCalendarMonth(
     getSpotifyConnection(db, userId),
   ]);
   const refreshToken = user?.googleRefreshToken ?? null;
+  // Shows are only known for the next MUSIC_WINDOW_DAYS; months outside that can't have any,
+  // so don't start (or wait on) a city-wide show pull for them.
+  const now = Date.now();
+  const showsVisible = timeMax.getTime() > now && timeMin.getTime() < now + MUSIC_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
   const [google, plans, shows] = await Promise.allSettled([
     refreshToken ? listCalendarEvents(refreshToken, timeMin, timeMax) : Promise.resolve(null),
     getScheduledPlans(db, userId, timeMin, timeMax),
-    suggestions && spotify ? findShowsForUser(db, userId, city) : Promise.resolve(null),
+    suggestions && spotify && showsVisible ? findShowsForUser(db, userId, city) : Promise.resolve(null),
   ]);
 
   const warnings: CalendarWarning[] = [];
@@ -57,15 +67,19 @@ export async function getCalendarMonth(
       logError("calendar", "google events failed", google.reason, { user: userId });
     }
   }
-  if (plans.status === "rejected") logError("calendar", "plans query failed", plans.reason, { user: userId });
+  if (plans.status === "rejected") {
+    warnings.push("plans_error");
+    logError("calendar", "plans query failed", plans.reason, { user: userId });
+  }
   if (shows.status === "rejected") {
     warnings.push("shows_error");
     logError("calendar", "shows failed", shows.reason, { user: userId });
   }
 
+  const range = { first: firstDay, last: lastDay };
   const items = mergeCalendar({
-    google: google.status === "fulfilled" && google.value ? toItemsFromGoogle(google.value, timeZone) : [],
-    plans: plans.status === "fulfilled" ? toItemsFromPlans(plans.value, timeZone) : [],
+    google: google.status === "fulfilled" && google.value ? toItemsFromGoogle(google.value, timeZone, range) : [],
+    plans: plans.status === "fulfilled" ? toItemsFromPlans(plans.value, timeZone, range) : [],
     suggested:
       shows.status === "fulfilled" && shows.value
         ? toItemsFromShows(shows.value.matches, timeZone, SOURCE_NAMES)

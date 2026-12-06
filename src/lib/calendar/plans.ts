@@ -1,12 +1,13 @@
-import { and, eq, gte, isNotNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, gte, isNotNull, lt, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { schema, type Db } from "@/lib/db";
 import type { PlanRow } from "./merge";
 
 const { events, invitations, negotiations, users } = schema;
 
-// Plans the user's Buddy agreed with a friend's Buddy, starting in [from, to). Either side
-// of the invitation sees it; friendName is the other person.
+// Plans the user's Buddy agreed with a friend's Buddy that overlap [from, to): starting in
+// the window, or (with an end) started earlier and still running. Either side of the
+// invitation sees it; friendName is the other person.
 export async function getScheduledPlans(db: Db, userId: string, from: Date, to: Date): Promise<PlanRow[]> {
   const sender = alias(users, "sender");
   const receiver = alias(users, "receiver");
@@ -33,8 +34,11 @@ export async function getScheduledPlans(db: Db, userId: string, from: Date, to: 
         eq(invitations.status, "scheduled"),
         or(eq(invitations.fromUser, userId), eq(invitations.toUser, userId)),
         isNotNull(negotiations.finalStart),
-        gte(negotiations.finalStart, from),
         lt(negotiations.finalStart, to),
+        or(
+          gte(negotiations.finalStart, from),
+          and(isNotNull(negotiations.finalEnd), gt(negotiations.finalEnd, from)),
+        ),
       ),
     );
 

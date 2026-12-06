@@ -52,6 +52,7 @@ const WARNINGS: Record<CalendarWarning, React.ReactNode> = {
     </>
   ),
   google_error: "Couldn't reach Google Calendar just now, so your own events are missing. Try again in a bit.",
+  plans_error: "Couldn't load your Buddy plans just now. Try again in a bit.",
   shows_error: "Couldn't load show suggestions just now.",
 };
 

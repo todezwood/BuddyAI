@@ -1,10 +1,16 @@
 import Link from "next/link";
+import { localDayKey } from "@/lib/calendar/dates";
 import type { CalendarItem } from "@/lib/calendar/merge";
 import { formatDayKey, formatTime } from "../_components/format";
 import { KIND_STYLES } from "./view";
 
 function when(item: CalendarItem) {
   if (item.allDay || !item.start) return "All day";
+  // Later days of a multi-day event: its start time belongs to an earlier day.
+  if (localDayKey(item.start, item.timeZone) !== item.dayKey) {
+    const endsToday = item.end && localDayKey(new Date(new Date(item.end).getTime() - 1), item.timeZone) === item.dayKey;
+    return endsToday ? `Until ${formatTime(item.end!, item.timeZone)}` : "Continues";
+  }
   return formatTime(item.start, item.timeZone);
 }
 

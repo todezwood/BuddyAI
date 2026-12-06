@@ -54,22 +54,30 @@ function emptyItem(): Pick<CalendarItem, "location" | "url" | "badge" | "detail"
   return { location: null, url: null, badge: null, detail: null, soldOut: false };
 }
 
+// The days shown, so a months-long event costs one item per visible day, not per day it lasts.
+export type DayRange = { first: string; last: string };
+
+function clippedDays(from: string, to: string, range?: DayRange): string[] {
+  const first = range && range.first > from ? range.first : from;
+  const last = range && range.last < to ? range.last : to;
+  return first <= last ? daysBetween(first, last) : [];
+}
+
 // Timed events lasting a day or more (a weekend trip) show on every day they cover. Shorter
 // ones that cross midnight (a 10pm–2am party) show only on the day they start.
-function timedDays(start: string, end: string | null, timeZone: string): string[] {
+function timedDays(start: string, end: string | null, timeZone: string, range?: DayRange): string[] {
   const first = localDayKey(start, timeZone);
-  if (!end) return [first];
   const startMs = new Date(start).getTime();
-  const endMs = new Date(end).getTime();
-  if (endMs - startMs < DAY_MS) return [first];
-  return daysBetween(first, localDayKey(new Date(endMs - 1), timeZone));
+  const endMs = end ? new Date(end).getTime() : startMs;
+  const last = endMs - startMs < DAY_MS ? first : localDayKey(new Date(endMs - 1), timeZone);
+  return clippedDays(first, last, range);
 }
 
 function spread(base: Omit<Internal, "id" | "dayKey">, idBase: string, days: string[]): Internal[] {
   return days.map((dayKey) => ({ ...base, id: days.length > 1 ? `${idBase}:${dayKey}` : idBase, dayKey }));
 }
 
-export function toItemsFromGoogle(events: GoogleCalendarEvent[], timeZone: string): Internal[] {
+export function toItemsFromGoogle(events: GoogleCalendarEvent[], timeZone: string, range?: DayRange): Internal[] {
   return events.flatMap((e) => {
     const luma = findLumaLink(e.location, e.description);
     const base = {
@@ -89,18 +97,18 @@ export function toItemsFromGoogle(events: GoogleCalendarEvent[], timeZone: strin
       // All-day: Google's end date is exclusive. Use the literal dates; turning them into
       // instants would move them a day in time zones west of UTC.
       const endExclusive = e.end?.date && e.end.date > e.start.date ? e.end.date : addDays(e.start.date, 1);
-      const days = daysBetween(e.start.date, addDays(endExclusive, -1));
+      const days = clippedDays(e.start.date, addDays(endExclusive, -1), range);
       return spread({ ...base, allDay: true, start: null, end: null }, id, days);
     }
     if (!e.start.dateTime) return [];
     // Google writes offsets ("…-08:00"); store UTC so items sort as plain strings.
     const start = new Date(e.start.dateTime).toISOString();
     const end = e.end?.dateTime ? new Date(e.end.dateTime).toISOString() : null;
-    return spread({ ...base, allDay: false, start, end }, id, timedDays(start, end, timeZone));
+    return spread({ ...base, allDay: false, start, end }, id, timedDays(start, end, timeZone, range));
   });
 }
 
-export function toItemsFromPlans(plans: PlanRow[], timeZone: string): Internal[] {
+export function toItemsFromPlans(plans: PlanRow[], timeZone: string, range?: DayRange): Internal[] {
   return plans.flatMap((p) => {
     const start = p.start.toISOString();
     const end = p.end?.toISOString() ?? null;
@@ -121,7 +129,7 @@ export function toItemsFromPlans(plans: PlanRow[], timeZone: string): Internal[]
         text: p.title.toLowerCase(),
       },
       `plan:${p.invitationId}`,
-      timedDays(start, end, timeZone),
+      timedDays(start, end, timeZone, range),
     );
   });
 }
@@ -169,11 +177,14 @@ export function mergeCalendar({
   const planRefs = new Set(plans.map((p) => p.ref));
   const keptGoogle = google.filter((g) => !planRefs.has(g.ref));
   const committed = [...plans, ...keptGoogle];
+  // Match suggestions against every Google event, including ones folded into a plan: the
+  // Google copy may hold the ticket link the plan row lacks.
+  const evidence = [...plans, ...google];
 
   const keptSuggested = suggested.filter((s) => {
     // The whole link: …/events/1 must not match …/events/10.
     const link = s.url ? new RegExp(`${escapeRegExp(s.url.toLowerCase())}(?![\\w-])`) : null;
-    return !committed.some(
+    return !evidence.some(
       (c) => (link && link.test(c.text)) || (c.dayKey === s.dayKey && c.title.toLowerCase() === s.text),
     );
   });

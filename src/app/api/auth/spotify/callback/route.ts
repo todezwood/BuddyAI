@@ -41,8 +41,12 @@ export async function GET(request: Request) {
   }
 
   // Read the artists right away so Profile and Calendar have them; a failure here is not fatal.
+  // A read that fails outright is fine (the connection is saved; Profile retries), but a
+  // reconnect or allowlist answer means it isn't really connected, so say that instead.
   try {
-    await loadMusicTaste(db, userId, { force: true });
+    const taste = await loadMusicTaste(db, userId, { force: true });
+    if (taste.status === "reconnect" || taste.status === "not_connected") return backToProfile("error");
+    if (taste.status === "not_allowlisted") return backToProfile("not_allowlisted");
   } catch (error) {
     console.error("First Spotify read failed", error);
   }

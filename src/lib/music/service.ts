@@ -33,6 +33,12 @@ export async function loadMusicTaste(db: Db, userId: string, { force = false } =
 
   try {
     const { artists, refreshToken } = await fetchMusicTaste(connection.refreshToken);
+    // Disconnect may have run while Spotify was answering. Only the connection that started
+    // this read may save its result, or a disconnected account would get its artists back.
+    const current = await getSpotifyConnection(db, userId);
+    if (!current || current.connectedAt.getTime() !== connection.connectedAt.getTime()) {
+      return current ? loadMusicTaste(db, userId) : { status: "not_connected" };
+    }
     if (refreshToken !== connection.refreshToken) await updateSpotifyRefreshToken(db, userId, refreshToken);
     await saveMusicTaste(db, userId, artists);
     return { status: "ok", taste: { artists, fetchedAt: new Date() } };

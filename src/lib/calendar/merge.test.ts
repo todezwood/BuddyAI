@@ -69,6 +69,19 @@ describe("toItemsFromGoogle", () => {
     expect(items.map((i) => i.dayKey)).toEqual(["2026-12-18", "2026-12-19", "2026-12-20"]);
   });
 
+  it("clips long events to the days shown", () => {
+    const range = { first: "2026-11-29", last: "2027-01-02" };
+    const allDay = toItemsFromGoogle([g("year", { start: { date: "2026-01-01" }, end: { date: "2028-01-01" } })], TZ, range);
+    expect(allDay).toHaveLength(35);
+    expect([allDay[0].dayKey, allDay.at(-1)!.dayKey]).toEqual(["2026-11-29", "2027-01-02"]);
+    const timed = toItemsFromGoogle(
+      [g("outside", { start: { dateTime: "2026-10-01T09:00:00-07:00" }, end: { dateTime: "2026-10-03T09:00:00-07:00" } })],
+      TZ,
+      range,
+    );
+    expect(timed).toEqual([]);
+  });
+
   it("badges Luma RSVPs and links to the Luma page", () => {
     const [item] = toItemsFromGoogle(
       [g("luma", { location: "https://lu.ma/abc123", description: "Get up-to-date information at: https://lu.ma/abc123", htmlLink: "https://calendar.google.com/x" })],
@@ -128,6 +141,29 @@ describe("mergeCalendar", () => {
       ),
     });
     expect(items.filter((i) => i.kind === "suggested").map((i) => i.title)).toEqual(["Show 3"]);
+  });
+
+  it("still uses a Google event folded into a plan as evidence against suggesting the show", () => {
+    const items = mergeCalendar({
+      google: toItemsFromGoogle([g("gcal-9", { summary: "Night out", description: "https://ra.co/events/9" })], TZ),
+      plans: toItemsFromPlans(
+        [
+          {
+            invitationId: "inv-9",
+            title: "Night out",
+            url: "https://buddy.example/plan",
+            venue: null,
+            start: new Date("2026-12-20T02:00:00Z"),
+            end: null,
+            friendName: null,
+            calendarEventId: "gcal-9",
+          },
+        ],
+        TZ,
+      ),
+      suggested: toItemsFromShows([show("9", "2026-12-27T04:00:00Z")], TZ),
+    });
+    expect(items.map((i) => i.kind)).toEqual(["plan"]);
   });
 
   it("sorts by day, all-day first, then time, plans before Google before suggestions", () => {

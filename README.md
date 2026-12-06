@@ -82,17 +82,21 @@ A month grid plus the selected day's agenda, built per request from:
 - the user's own **Google Calendar** (primary calendar, `events.list` under the existing
   `calendar.events` scope). Fetched live for display only: never stored, never given to an
   agent, which still sees free/busy only. Luma RSVPs show up here through Luma's calendar
-  invite and get a Luma badge.
+  invite and get a Luma badge, but only when the Luma account's email is the Google account
+  the user signs in to Buddy with (Luma sends the invite to that email).
 - **Buddy plans**: scheduled invitations with the time the agents agreed on.
-- **Suggested shows** by the user's Spotify artists (dashed; `?suggested=0` hides them).
+- **Suggested shows** by the user's Spotify artists in the next 45 days (dashed;
+  `?suggested=0` hides them).
 
 Code: `src/lib/calendar/` (`merge.ts` is pure and unit-tested).
 
 ### Luma
 
-Each user clicks **Connect Luma** in Profile and signs in to Luma. Buddy then calls Luma's official MCP
-server (`https://mcp.luma.com`) with that user's token, and only its read-only
-`search_events` tool (`src/lib/luma/mcp.ts`); Luma's write tools are never called.
+Each user clicks **Connect Luma** in Profile and signs in to Luma. Connecting only lists the
+tools Luma offers (logged as `[luma] connected tools=…`); nothing in the app searches Luma
+yet. Chat with Buddy will call `searchLumaEvents`, which uses only Luma's read-only
+`search_events` tool on the official MCP server (`https://mcp.luma.com`,
+`src/lib/luma/mcp.ts`). Luma's write tools are never called.
 
 - Luma has no client registration. Buddy's `client_id` is the URL
   `${APP_URL}/oauth/luma-client.json`, a JSON document Luma fetches during sign-in, so
@@ -103,7 +107,9 @@ server (`https://mcp.luma.com`) with that user's token, and only its read-only
 ### Shows by your Spotify artists
 
 Connect Spotify in Profile (read-only: top and followed artists) and Buddy matches them
-against upcoming shows in your city, shown as suggestions on the Calendar:
+against upcoming shows, shown as suggestions on the Calendar. Shows are pulled per city, but
+the `events` cache isn't split by city yet, so with more than one city in use a user could be
+suggested a show elsewhere. The demo uses San Francisco only.
 
 - **Resident Advisor** (electronic and club music): no official API. Buddy reads the
   `ra.co/graphql` endpoint that RA's own site uses, identifying itself as `BuddyBot`, at most

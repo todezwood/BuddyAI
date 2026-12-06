@@ -28,6 +28,9 @@ describe("calendar dates", () => {
   it("validates URL keys, including days that don't exist", () => {
     expect(isMonthKey("2026-12")).toBe(true);
     expect(isMonthKey("2026-13")).toBe(false);
+    expect(isMonthKey("9999-12")).toBe(false);
+    expect(isDayKey("9999-12-31")).toBe(false);
+    expect(monthGrid("2999-12").at(-1)!.at(-1)).toBe("3000-01-04");
     expect(isMonthKey(["2026-12"])).toBe(false);
     expect(isDayKey("2026-12-19")).toBe(true);
     expect(isDayKey("2026-02-30")).toBe(false);
