@@ -101,12 +101,14 @@ function invalid(error: z.ZodError): Outcome {
   return { content: `Invalid input: ${z.prettifyError(error)}`, isError: true };
 }
 
-function describeStart(result: StartPlanResult): Outcome {
+export function describeStart(result: StartPlanResult): Outcome {
   switch (result.kind) {
-    case "started":
+    case "started": {
+      const who = result.inviting ? `${result.inviting.join(", ")}'s Buddies` : "a few friends' Buddies whose cards fit";
       return {
-        content: `Started plan ${result.planId}. Your agent is privately checking with ${result.inviting.join(", ")}'s Buddies about ${result.times} possible time${result.times === 1 ? "" : "s"}. Tell the user you're on it and will pop back here when something works for everyone. Don't promise it will work out, and don't say who is or isn't free.`,
+        content: `Started plan ${result.planId}. Your agent is privately checking with ${who} about ${result.times} possible time${result.times === 1 ? "" : "s"}. Tell the user you're on it and will pop back here when something works. Don't promise it will work out, don't guess who was asked, and don't say who is or isn't free.`,
       };
+    }
     case "needs_friends":
       return { content: "The user has no friends on Buddy yet. They can add friends by email on the Friends page." };
     case "unknown_friends":

@@ -47,7 +47,9 @@ export type StartPlanInput = {
 };
 
 export type StartPlanResult =
-  | { kind: "started"; planId: string; inviting: string[]; times: number }
+  // inviting names only the friends the organizer asked for by name. When the organizer's agent
+  // picked from cards it's null: naming them would later reveal who said no.
+  | { kind: "started"; planId: string; inviting: string[] | null; times: number }
   | { kind: "needs_friends" }
   | { kind: "unknown_friends"; names: string[] }
   | { kind: "nobody_fits" }
@@ -215,7 +217,12 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
 
   const names = await getUserNames(db, invites.map((i) => i.userId));
   log("agents", "plan started", { plan: planId, origin: input.origin, kind: event ? "event" : "flexible", invited: invites.length, times: candidates.length });
-  return { kind: "started", planId, inviting: invites.map((i) => firstName(names.get(i.userId)?.name ?? "")), times: candidates.length };
+  return {
+    kind: "started",
+    planId,
+    inviting: namedIds ? invites.map((i) => firstName(names.get(i.userId)?.name ?? "")) : null,
+    times: candidates.length,
+  };
 }
 
 async function callForBids(

@@ -1,6 +1,7 @@
 import "server-only";
 import { after } from "next/server";
 import { db } from "@/lib/db";
+import { logError } from "@/lib/log";
 import { checkAvailability, type SlotVerdict } from "./calendar";
 import { respondToPlan as respond, startPlan as start, type StartPlanInput } from "./coordinator";
 import { productionDeps } from "./deps-server";
@@ -20,9 +21,14 @@ export function agentDeps() {
 // Best effort: run queued agent steps after this response. Polling and the cron tick are what
 // guarantee progress; this just makes things snappier when the platform allows it.
 export function kickAgents() {
-  after(async () => {
-    await drain(db, agentDeps(), { limit: 10, deadlineMs: 20_000 });
-  });
+  try {
+    after(async () => {
+      await drain(db, agentDeps(), { limit: 10, deadlineMs: 20_000 });
+    });
+  } catch (error) {
+    // Never let the bonus path turn a plan that already started into a reported failure.
+    logError("agents", "after() unavailable", error);
+  }
 }
 
 export async function startPlan(input: StartPlanInput) {

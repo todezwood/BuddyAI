@@ -37,7 +37,7 @@ describe("agent network: a fixed-time event", () => {
     const { deps, written } = makeDeps({ decider, now: NOW });
 
     const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" });
-    expect(started).toMatchObject({ kind: "started", inviting: ["Jordan"], times: 1 });
+    expect(started).toMatchObject({ kind: "started", inviting: null, times: 1 });
     expect(calls.pick[0].friends.map((f) => f.name)).toEqual(["Jordan"]);
     await settle(db, deps);
 
@@ -191,7 +191,8 @@ describe("agent network: privacy", () => {
     });
 
     const started = await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin" });
-    expect(started).toMatchObject({ kind: "started" });
+    // Buddy picked the friends, so Alex isn't told who was asked.
+    expect(started).toMatchObject({ kind: "started", inviting: null });
     await settle(db, deps);
     const planId = (started as { planId: string }).planId;
 
@@ -210,7 +211,9 @@ describe("agent network: privacy", () => {
     expect(samBid.parts[0].data).toEqual({ round: 1, interested: false, declineReason: "not_interested", slots: [] });
 
     // What Alex can see: Jordan's in, Sam doesn't exist, nothing of Jordan's leaks.
+    const { describeStart } = await import("./chat-tools");
     const alexView = JSON.stringify({
+      toolResult: describeStart(started),
       plans: await listMyPlans(db, alex),
       notices: await listNotices(db, alex),
       thread: await getThread(db, planId, alex),
