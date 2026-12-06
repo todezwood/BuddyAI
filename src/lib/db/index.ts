@@ -67,7 +67,11 @@ export async function runMigrations() {
     const client = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 10_000 });
     await client.connect();
     try {
+      // Wait for another instance's migration, but not forever: if it stalls without
+      // disconnecting, this start fails (and is retried) instead of hanging.
+      await client.query("set lock_timeout = '2min'");
       await client.query("select pg_advisory_lock($1)", [MIGRATION_LOCK]);
+      await client.query("set lock_timeout = 0");
       try {
         await migratePg(drizzlePg(client), MIGRATIONS);
       } finally {
