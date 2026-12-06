@@ -127,6 +127,8 @@ export type PlanView = {
   kind: "event" | "flexible";
   status: "working" | "proposed" | "confirmed" | "cancelled" | "expired";
   role: "organizer" | "invitee";
+  // "scout": the organizer's Buddy found the event on its daily scout; "chat": the organizer asked for it.
+  origin: "chat" | "scout";
   attending: boolean;
   slot: PlanSlot | null;
   when: string | null;
@@ -175,6 +177,7 @@ async function toView(exec: Exec, plan: Plan, participants: Participant[], viewe
     kind: plan.kind,
     status,
     role: me.role,
+    origin: plan.origin,
     attending: me.attending,
     slot,
     when: slot ? formatSlot(slot) : null,
@@ -324,6 +327,19 @@ export async function listNotices(db: Db, userId: string, limit = 30): Promise<N
   return views;
 }
 
+// How a plan began and who organized it, worded for Buddy. Friends can share the user's first
+// name, so this says outright whether the user is the organizer.
+export function howItStarted(view: Pick<PlanView, "origin" | "role" | "organizerName">) {
+  if (view.role === "organizer") {
+    return view.origin === "scout"
+      ? "the user is the organizer, but didn't ask for it: your daily scout found this event and their friends' Buddies agreed on a time"
+      : "the user is the organizer: they asked you for it in chat";
+  }
+  return view.origin === "scout"
+    ? `their friend ${view.organizerName} is the organizer: ${view.organizerName}'s Buddy found this event on its daily scout and invited the user`
+    : `their friend ${view.organizerName} is the organizer: ${view.organizerName} asked their Buddy for it`;
+}
+
 // For the chat's per-turn context: notices Buddy hasn't told Claude about yet. Each is stamped
 // with the history length it was sent at; the round's context is stored with the round, so once
 // history is longer than that, Claude has it. A round that failed or was discarded never got
@@ -353,28 +369,22 @@ export async function noticesForContext(db: Db, userId: string, historyLength: n
           ? `, awaiting their answer to proposal ${view.proposal}`
           : `; the time has changed since this note: they haven't seen proposal ${view.proposal} (${view.when}) yet, so tell them the new time and get their answer to it before calling respond_to_plan`;
     }
-    lines.push(`- plan ${n.planId} (${state}): you told them "${n.text}"`);
+    const started = view ? `; ${howItStarted(view)}` : "";
+    lines.push(`- plan ${n.planId} (${state}${started}): you told them "${n.text}"`);
   }
   return `Plan updates shown in the chat since their last message:\n${lines.join("\n")}`;
 }
 
-// Start over erased the chat: earlier notices go with it, except the latest one for each plan
-// still waiting on this person's answer, which moves to the top of the fresh chat and is told
-// to Buddy again on the next turn.
-export async function hideNoticesForStartOver(db: Db, userId: string) {
-  await db.transaction(async (tx) => {
-    const hidden = await tx
-      .update(schema.chatNotices)
-      .set({ hidden: true })
-      .where(and(eq(schema.chatNotices.userId, userId), eq(schema.chatNotices.hidden, false)))
-      .returning();
-    const latest = new Map<string, (typeof hidden)[number]>();
-    for (const n of hidden.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) latest.set(n.planId, n);
-    for (const n of latest.values()) {
-      if (!(await getPlanView(tx, n.planId, userId))?.canRespond) continue;
-      await tx.update(schema.chatNotices).set({ hidden: false, anchor: 0, contextAnchor: null }).where(eq(schema.chatNotices.id, n.id));
-    }
-  });
+// A chat reset (Start over or a new sign-in) hides every notice shown so far, including ones
+// for plans still waiting on this person's answer: nothing from before the reset is shown or
+// told to Buddy again. The plans themselves stay as they are (an open invite isn't declined),
+// and Buddy can still list them when asked. Hidden notices never come back: addNotice skips an
+// existing dedupe key, so only genuinely new plan news shows up after the reset.
+export async function hideAllNotices(exec: Exec, userId: string) {
+  await exec
+    .update(schema.chatNotices)
+    .set({ hidden: true })
+    .where(and(eq(schema.chatNotices.userId, userId), eq(schema.chatNotices.hidden, false)));
 }
 
 export async function markNoticesSeen(db: Db, userId: string) {
