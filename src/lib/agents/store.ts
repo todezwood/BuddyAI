@@ -73,7 +73,7 @@ export async function postMessage(
 
 export async function addNotice(
   exec: Exec,
-  notice: { userId: string; planId: string; kind: "suggestion" | "update"; text: string; dedupeKey: string },
+  notice: { userId: string; planId: string; kind: "suggestion" | "update"; text: string; proposal: number; dedupeKey: string },
 ) {
   const [conversation] = await exec
     .select({ count: sql<number>`jsonb_array_length(${schema.buddyConversations.messages})` })
@@ -97,7 +97,9 @@ export async function planBrief(exec: Exec, plan: Plan): Promise<PlanBrief> {
         venue: e.venue,
         neighborhood: e.neighborhood,
         priceCents: e.priceCents,
-        tags: e.tags,
+        // Luma tags are whatever someone last searched for (event rows are shared), so they're
+        // private text, not facts about the event; other sources' tags are their genres.
+        tags: e.source === "luma" ? [] : e.tags,
         url: e.url,
       };
     }
@@ -305,7 +307,7 @@ export async function listNotices(db: Db, userId: string, limit = 30): Promise<N
   const rows = await db
     .select()
     .from(schema.chatNotices)
-    .where(eq(schema.chatNotices.userId, userId))
+    .where(and(eq(schema.chatNotices.userId, userId), eq(schema.chatNotices.hidden, false)))
     .orderBy(desc(schema.chatNotices.createdAt))
     .limit(limit);
   const views: NoticeView[] = [];
@@ -334,6 +336,7 @@ export async function noticesForContext(db: Db, userId: string, historyLength: n
     .where(
       and(
         eq(schema.chatNotices.userId, userId),
+        eq(schema.chatNotices.hidden, false),
         or(isNull(schema.chatNotices.contextAnchor), gte(schema.chatNotices.contextAnchor, historyLength)),
       ),
     )
@@ -342,10 +345,36 @@ export async function noticesForContext(db: Db, userId: string, historyLength: n
   const lines: string[] = [];
   for (const n of rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
     const view = await getPlanView(db, n.planId, userId);
-    const state = view ? `status=${view.status}${view.canRespond ? `, awaiting their answer to proposal ${view.proposal}` : ""}` : "";
+    let state = view ? `status=${view.status}` : "";
+    if (view?.canRespond) {
+      // The answer number goes only with the text that describes that proposal.
+      state +=
+        n.proposal === view.proposal
+          ? `, awaiting their answer to proposal ${view.proposal}`
+          : `; the time has changed since this note: they haven't seen proposal ${view.proposal} (${view.when}) yet, so tell them the new time and get their answer to it before calling respond_to_plan`;
+    }
     lines.push(`- plan ${n.planId} (${state}): you told them "${n.text}"`);
   }
   return `Plan updates shown in the chat since their last message:\n${lines.join("\n")}`;
+}
+
+// Start over erased the chat: earlier notices go with it, except the latest one for each plan
+// still waiting on this person's answer, which moves to the top of the fresh chat and is told
+// to Buddy again on the next turn.
+export async function hideNoticesForStartOver(db: Db, userId: string) {
+  await db.transaction(async (tx) => {
+    const hidden = await tx
+      .update(schema.chatNotices)
+      .set({ hidden: true })
+      .where(and(eq(schema.chatNotices.userId, userId), eq(schema.chatNotices.hidden, false)))
+      .returning();
+    const latest = new Map<string, (typeof hidden)[number]>();
+    for (const n of hidden.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) latest.set(n.planId, n);
+    for (const n of latest.values()) {
+      if (!(await getPlanView(tx, n.planId, userId))?.canRespond) continue;
+      await tx.update(schema.chatNotices).set({ hidden: false, anchor: 0, contextAnchor: null }).where(eq(schema.chatNotices.id, n.id));
+    }
+  });
 }
 
 export async function markNoticesSeen(db: Db, userId: string) {

@@ -103,23 +103,28 @@ export async function upsertCalendarEvent(db: Db, organizerId: string, event: Ev
   if (insert.status !== 409) throw new Error(`events.insert ${insert.status}: ${await insert.text()}`);
 
   // Already there: read it, and add anyone new without dropping guests the organizer added.
-  const existingRes = await fetch(`${EVENTS}/${event.id}?fields=status,attendees(email)`, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!existingRes.ok) throw new Error(`events.get ${existingRes.status}: ${await existingRes.text()}`);
-  const existing = (await existingRes.json()) as { status?: string; attendees?: { email: string }[] };
-  if (existing.status === "cancelled") {
-    log("agents", "calendar event was deleted by the organizer", { event: event.id });
-    return { id: event.id, deleted: true };
-  }
-  const have = new Set((existing.attendees ?? []).map((a) => a.email.toLowerCase()));
-  const missing = attendees.filter((a) => !have.has(a.email.toLowerCase()));
-  if (missing.length) {
+  // The update is conditional on the version read (If-Match): if another write changed the
+  // attendees in between, Google answers 412. Either way the event is read again afterwards and
+  // anyone still missing is added, so overlapping writes for the same plan never drop anyone.
+  // Attendees are sent back whole, keeping their replies.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const existingRes = await fetch(`${EVENTS}/${event.id}?fields=etag,status,attendees`, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!existingRes.ok) throw new Error(`events.get ${existingRes.status}: ${await existingRes.text()}`);
+    const existing = (await existingRes.json()) as { etag?: string; status?: string; attendees?: { email: string }[] };
+    if (existing.status === "cancelled") {
+      log("agents", "calendar event was deleted by the organizer", { event: event.id });
+      return { id: event.id, deleted: true };
+    }
+    const have = new Set((existing.attendees ?? []).map((a) => a.email.toLowerCase()));
+    const missing = attendees.filter((a) => !have.has(a.email.toLowerCase()));
+    if (!missing.length) return { id: event.id };
     const patch = await fetch(`${EVENTS}/${event.id}?sendUpdates=all`, {
       method: "PATCH",
-      headers,
+      headers: existing.etag ? { ...headers, "If-Match": existing.etag } : headers,
       body: JSON.stringify({ attendees: [...(existing.attendees ?? []), ...missing] }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!patch.ok) throw new Error(`events.patch ${patch.status}: ${await patch.text()}`);
+    if (!patch.ok && patch.status !== 412) throw new Error(`events.patch ${patch.status}: ${await patch.text()}`);
   }
-  return { id: event.id };
+  throw new Error("events.patch: attendees kept changing");
 }

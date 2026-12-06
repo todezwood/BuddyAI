@@ -97,7 +97,8 @@ export function generateCandidates(opts: {
     const start = zonedTime(day, opts.startHour, 0, tz);
     const end = new Date(start.getTime() + opts.durationMinutes * 60_000);
     if (start < opts.windowStart || end > opts.windowEnd) continue;
-    if (start.getTime() < opts.now.getTime() + MIN_LEAD_MS) continue;
+    // Strictly more than the lead: a slot exactly at it would have no time left to answer.
+    if (start.getTime() <= opts.now.getTime() + MIN_LEAD_MS) continue;
     const weekend = isWeekend(start, tz);
     if (weekend ? !opts.weekends : !opts.weeknights) continue;
     slots.push({ start: start.toISOString(), end: end.toISOString() });

@@ -50,6 +50,7 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
       if (updated) onPlan(updated);
       if (result.kind === "stale") setError("The time changed since this was shown. Here's the latest.");
       else if (result.kind === "expired") setError("This one ran out of time before you answered.");
+      else if (result.kind === "cannot_reopen") setError("This one can't move to another time.");
     } catch {
       setError("That didn't go through. Try again?");
     } finally {
@@ -131,11 +132,14 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
         </div>
       ) : (
         <p className="text-sm text-neutral-500">
-          {plan.myStatus === "accepted" && plan.status === "proposed"
-            ? "You're in. Waiting on the others…"
-            : plan.myStatus === "declined"
-              ? "You passed on this one."
-              : status}
+          {plan.myStatus === "declined"
+            ? "You passed on this one."
+            : !plan.attending && (plan.status === "proposed" || plan.status === "confirmed")
+              ? // A yes to an earlier time doesn't carry over to this one.
+                "The time they landed on didn't work for you."
+              : plan.myStatus === "accepted" && plan.status === "proposed"
+                ? "You're in. Waiting on the others…"
+                : status}
         </p>
       )}
       {error ? <p className="text-sm text-red-600">{error}</p> : null}

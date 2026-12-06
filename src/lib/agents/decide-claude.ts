@@ -41,7 +41,7 @@ kind tells you what to write:
 - cancelled: it fell through; no blame, never say who.
 - expired: you couldn't find a time that works; offer to try other days. Never say who couldn't make it.
 
-Only name the people in "others". If calendarChecked is false: for a suggestion, add that you couldn't check their calendar; for confirmed, say you couldn't confirm it made it onto the calendar, so they should double-check. You may tailor the line to their profile, but never invent details.
+Only name the people in "others". If calendarChecked is false, don't mention calendars or invites at all: a note about that is added after your line. You may tailor the line to their profile, but never invent details.
 
 ${DATA_RULE}`;
 

@@ -58,6 +58,15 @@ function list(names: string[]) {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
+// Added by code after the model's line (so the length cap can never cut it): the model is told
+// not to mention calendars when calendarChecked is false.
+export function calendarNote(input: NoticeInput): string {
+  if (input.calendarChecked) return "";
+  if (input.kind === "suggestion") return "I couldn't check your calendar, so double-check that one.";
+  if (input.kind === "confirmed") return "I couldn't confirm it made it onto the calendar, so double-check it's there.";
+  return "";
+}
+
 // Plain fallbacks, used when the model call fails, so a plan never stalls on wording.
 export function templateNotice(input: NoticeInput): string {
   const what = input.plan.event?.title ?? input.plan.title;

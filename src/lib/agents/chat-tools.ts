@@ -98,6 +98,17 @@ export function planToolStatus(name: string): string {
   }
 }
 
+// Times are only scanned 60 days ahead (slots.ts), so a longer range would quietly come back
+// partial. Ask for a shorter one instead.
+const MAX_RANGE_DAYS = 60;
+function rangeProblem(after?: string, before?: string): Outcome | null {
+  if (!after || !before) return null;
+  const days = (Date.parse(before) - Date.parse(after)) / 86_400_000;
+  if (days <= 0) return { content: "before must be later than after.", isError: true };
+  if (days > MAX_RANGE_DAYS) return { content: `That range is longer than ${MAX_RANGE_DAYS} days. Ask for a shorter one.`, isError: true };
+  return null;
+}
+
 function invalid(error: z.ZodError): Outcome {
   return { content: `Invalid input: ${z.prettifyError(error)}`, isError: true };
 }
@@ -138,6 +149,8 @@ export async function runPlanTool(_db: Db, user: User, name: string, input: unkn
       if (!parsed.success) return invalid(parsed.error);
       const { friends, event_id, activity, after, before, start_hour } = parsed.data;
       if (!event_id && !activity) return { content: "Give either event_id or activity.", isError: true };
+      const badRange = rangeProblem(after, before);
+      if (badRange) return badRange;
       return describeStart(
         await startPlan({
           organizerId: user.id,
@@ -190,11 +203,15 @@ export async function runPlanTool(_db: Db, user: User, name: string, input: unkn
           return { content: "The time on that plan changed since the user saw it, so nothing was recorded. Check get_my_plans and confirm the new time with them." };
         case "expired":
           return { content: "That plan ran out of time before the user answered, so it's closed. Offer to try again." };
+        case "cannot_reopen":
+          return { content: "This plan can't look for another time (it's a fixed-time event, or already locked in), so nothing was recorded. Ask whether they're in or want to pass." };
       }
     }
     case "check_my_calendar": {
       const parsed = CalendarInput.safeParse(input);
       if (!parsed.success) return invalid(parsed.error);
+      const badRange = rangeProblem(parsed.data.after, parsed.data.before);
+      if (badRange) return badRange;
       const result = await checkMyEvenings(user.id, new Date(parsed.data.after), new Date(parsed.data.before), parsed.data.start_hour);
       if (!result.connected) return { content: "Couldn't read the user's Google Calendar. They may need to sign in with Google again." };
       return { content: JSON.stringify(result) };

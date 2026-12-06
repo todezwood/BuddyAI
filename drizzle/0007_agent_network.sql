@@ -38,6 +38,8 @@ CREATE TABLE "chat_notices" (
 	"anchor" integer DEFAULT 0 NOT NULL,
 	"status" text DEFAULT 'unread' NOT NULL,
 	"context_anchor" integer,
+	"proposal" integer,
+	"hidden" boolean DEFAULT false NOT NULL,
 	"dedupe_key" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "chat_notices_dedupe_key_unique" UNIQUE("dedupe_key")

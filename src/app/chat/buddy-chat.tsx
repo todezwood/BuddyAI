@@ -1,8 +1,9 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { MAX_MESSAGE_CHARS, type ChatFrame, type ChatItem, type EventCard } from "@/lib/chat/types";
 import { formatPrice, formatWhen, SOURCE_NAMES } from "../_components/format";
+import { startOver } from "./actions";
 import { PlanNotice } from "./plan-notice";
 import { usePlanNotices, type PlacedNotice } from "./use-plan-notices";
 
@@ -11,15 +12,16 @@ const SUGGESTIONS = ["What's fun this weekend?", "Any shows I'd like coming up?"
 export function BuddyChat({ initialItems, initialNotices = [] }: { initialItems: ChatItem[]; initialNotices?: PlacedNotice[] }) {
   const [items, setItems] = useState(initialItems);
   // Plans with friends that Buddy surfaced, placed between chat items (src/lib/agents).
-  const { notices, updatePlan } = usePlanNotices(initialNotices, items.length);
+  const { notices, updatePlan, clearNotices } = usePlanNotices(initialNotices, items.length);
   const latestForPlan = new Map(notices.map((n) => [n.plan?.id ?? n.id, n.id]));
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
-
+  const [confirming, setConfirming] = useState(false);
+  // Follow the conversation to the very bottom of the page: scrolling to the last message alone
+  // leaves it hidden behind the sticky message box and the tab bar.
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
   }, [items, status, notices.length]);
 
   function apply(frame: ChatFrame) {
@@ -65,6 +67,21 @@ export function BuddyChat({ initialItems, initialNotices = [] }: { initialItems:
     }
   }
 
+  async function clear() {
+    setBusy(true);
+    try {
+      await startOver();
+      setItems([]);
+      // Plans still waiting on an answer come back at the top on the next poll.
+      clearNotices();
+    } catch {
+      apply({ type: "error", text: "I couldn't start over just now. Please try again." });
+    } finally {
+      setConfirming(false);
+      setBusy(false);
+    }
+  }
+
   function submit(text: string) {
     const clean = text.trim();
     if (!clean || busy) return;
@@ -85,9 +102,8 @@ export function BuddyChat({ initialItems, initialNotices = [] }: { initialItems:
         </Fragment>
       ))}
       {status ? <p className="text-sm text-neutral-500">{status}</p> : null}
-      <div ref={bottom} />
 
-      <div className="sticky bottom-20 mt-auto flex flex-col gap-2 bg-background pt-4">
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] mt-auto flex flex-col gap-2 bg-background pb-4 pt-4">
         {items.length === 0 && !busy ? (
           <div className="flex flex-wrap gap-2">
             {SUGGESTIONS.map((s) => (
@@ -123,6 +139,25 @@ export function BuddyChat({ initialItems, initialNotices = [] }: { initialItems:
             Send
           </button>
         </form>
+        {items.length > 0 && !busy ? (
+          <div className="flex justify-center gap-3 text-xs text-neutral-500">
+            {confirming ? (
+              <>
+                <span>Erase this conversation?</span>
+                <button onClick={() => void clear()} className="underline">
+                  Erase
+                </button>
+                <button onClick={() => setConfirming(false)} className="underline">
+                  Keep it
+                </button>
+              </>
+            ) : (
+              <button onClick={() => setConfirming(true)} className="underline">
+                Start over
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
     </>
   );

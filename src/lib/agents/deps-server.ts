@@ -65,7 +65,7 @@ async function findScoutEvents(db: Db, userId: string): Promise<ScoutEvent[]> {
           after: new Date(now).toISOString(),
           before: new Date(now + WEEK_MS).toISOString(),
         });
-        const events = result.events.slice(0, 6).map((e) => normalizeLumaSearchEvent(e, [query]));
+        const events = result.events.slice(0, 6).map((e) => normalizeLumaSearchEvent(e));
         await upsertEvents(db, events);
         found.push(...events);
       } catch (error) {

@@ -19,7 +19,8 @@ function merge(prev: PlacedNotice[], fresh: NoticeView[], position: number): Pla
 }
 
 // What the person's Buddy surfaced about plans with friends. Polls while the page is visible,
-// one request at a time (a poll can take a while: it also moves the agent network forward).
+// and alongside each poll asks the server to move the agent network forward (one such request
+// at a time: it can take a while), without waiting on it.
 export function usePlanNotices(initial: PlacedNotice[], itemCount: number) {
   const [notices, setNotices] = useState(initial);
   const count = useRef(itemCount);
@@ -31,9 +32,20 @@ export function usePlanNotices(initial: PlacedNotice[], itemCount: number) {
 
   useEffect(() => {
     let stopped = false;
+    let working = false;
     let timer: ReturnType<typeof setTimeout>;
+    function work() {
+      if (working) return;
+      working = true;
+      fetch("/api/plans/work", { method: "POST", cache: "no-store" })
+        .catch(() => {})
+        .finally(() => {
+          working = false;
+        });
+    }
     async function poll() {
       if (document.visibilityState === "visible") {
+        work();
         try {
           const startedAt = updates.current;
           const res = await fetch("/api/plans/notices", { cache: "no-store" });
@@ -59,5 +71,10 @@ export function usePlanNotices(initial: PlacedNotice[], itemCount: number) {
     updates.current++;
     setNotices((prev) => prev.map((n) => (n.plan?.id === plan.id ? { ...n, plan } : n)));
   }
-  return { notices, updatePlan };
+  // After Start over: drop everything shown, including what a poll already in flight returns.
+  function clearNotices() {
+    updates.current++;
+    setNotices([]);
+  }
+  return { notices, updatePlan, clearNotices };
 }

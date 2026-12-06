@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { schema, type Db } from "@/lib/db";
 
 // A durable task queue in Postgres. Each agent step is one row; any server instance can claim
@@ -79,31 +79,29 @@ export async function claim(db: Db, now: Date): Promise<Task | null> {
       LIMIT 1
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING id`);
-  const id = rows<{ id: string }>(result)[0]?.id;
-  if (!id) return null;
-  const [task] = await db.select().from(schema.agentTasks).where(eq(schema.agentTasks.id, id));
-  return task ?? null;
+    RETURNING id, claim_token`);
+  const claimed = rows<{ id: string; claim_token: string }>(result)[0];
+  if (!claimed) return null;
+  const [task] = await db.select().from(schema.agentTasks).where(eq(schema.agentTasks.id, claimed.id));
+  // The token this claim installed, whatever the row says by now.
+  return task ? { ...task, claimToken: claimed.claim_token } : null;
 }
 
-// Tasks whose last allowed attempt died without reporting back: marked failed and returned, so
-// the caller can run the same give-up step as for a reported failure.
-export async function reapExhausted(db: Db, now: Date): Promise<Task[]> {
-  const result = await db.execute(sql`
-    UPDATE agent_tasks SET status = 'failed', locked_until = NULL, last_error = 'lease expired on final attempt'
-    WHERE id IN (
-      SELECT id FROM agent_tasks
-      WHERE status = 'running' AND locked_until < ${now.toISOString()}::timestamptz AND attempts >= ${MAX_ATTEMPTS}
-      FOR UPDATE SKIP LOCKED
+// Tasks whose last allowed attempt died without reporting back. They stay running until the
+// caller has run the give-up step and called markFailed, so a give-up that dies part way is
+// found again by the next call.
+export async function findExhausted(db: Db, now: Date, limit = 20): Promise<Task[]> {
+  return db
+    .select()
+    .from(schema.agentTasks)
+    .where(
+      and(
+        eq(schema.agentTasks.status, "running"),
+        lt(schema.agentTasks.lockedUntil, now),
+        gte(schema.agentTasks.attempts, MAX_ATTEMPTS),
+      ),
     )
-    RETURNING id`);
-  const ids = rows<{ id: string }>(result).map((r) => r.id);
-  const reaped: Task[] = [];
-  for (const id of ids) {
-    const [task] = await db.select().from(schema.agentTasks).where(eq(schema.agentTasks.id, id));
-    if (task) reaped.push(task);
-  }
-  return reaped;
+    .limit(limit);
 }
 
 function owned(task: Task) {
@@ -116,14 +114,26 @@ export async function complete(db: Db, task: Task) {
   return done.length > 0;
 }
 
-// Retries with backoff, or gives up after MAX_ATTEMPTS. "gave_up" means the caller should run
-// the give-up step; "lost" means another run owns the task now and this one must do nothing.
+function errorText(error: unknown) {
+  return String(error instanceof Error ? error.message : error).slice(0, 500);
+}
+
+// Marks a task failed for good, once its give-up step has run. False if this run no longer owns it.
+export async function markFailed(db: Db, task: Task, error: unknown) {
+  const failed = await db
+    .update(schema.agentTasks)
+    .set({ status: "failed", lockedUntil: null, lastError: errorText(error) })
+    .where(owned(task))
+    .returning({ id: schema.agentTasks.id });
+  return failed.length > 0;
+}
+
+// Retries with backoff. Out of attempts it returns "gave_up" and leaves the task running: the
+// caller runs the give-up step, then markFailed. "lost" means another run owns the task now
+// and this one must do nothing.
 export async function fail(db: Db, task: Task, error: unknown, now: Date): Promise<"retry" | "gave_up" | "lost"> {
-  const lastError = String(error instanceof Error ? error.message : error).slice(0, 500);
-  if (task.attempts >= MAX_ATTEMPTS) {
-    const failed = await db.update(schema.agentTasks).set({ status: "failed", lockedUntil: null, lastError }).where(owned(task)).returning({ id: schema.agentTasks.id });
-    return failed.length ? "gave_up" : "lost";
-  }
+  const lastError = errorText(error);
+  if (task.attempts >= MAX_ATTEMPTS) return "gave_up";
   const runAfter = new Date(now.getTime() + 15_000 * 2 ** (task.attempts - 1));
   try {
     const requeued = await db

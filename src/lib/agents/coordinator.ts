@@ -121,7 +121,7 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
       .from(schema.events)
       .where(isUuid ? eq(schema.events.id, input.eventRef) : eq(schema.events.externalId, input.eventRef));
     if (!event) return { kind: "event_not_found" };
-    if (event.startAt.getTime() < now.getTime() + LEAD_MS) return { kind: "event_passed" };
+    if (event.startAt.getTime() <= now.getTime() + LEAD_MS) return { kind: "event_passed" };
   }
   // A missing or nonsense event length (end at or before start) falls back to two hours.
   const eventMinutes = event?.endAt ? Math.round((event.endAt.getTime() - event.startAt.getTime()) / 60_000) : 0;
@@ -159,18 +159,31 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
     eventId: event?.id ?? null,
   } as Plan);
 
-  // Friends who could possibly come: never re-invite someone to an event they're already
-  // part of, and (when the agent is choosing) never someone whose card rules it out.
+  // Friends who could possibly come: never re-invite someone to an event they're already part
+  // of in a live or confirmed plan, or that they (or their agent) already said no to; someone
+  // whose earlier plan just ran out of time can be asked again. When the agent is choosing,
+  // never someone whose card rules it out.
   let already = new Set<string>();
   if (event) {
     const rows = await db
       .select({ userId: schema.planParticipants.userId })
       .from(schema.planParticipants)
       .innerJoin(schema.plans, eq(schema.plans.id, schema.planParticipants.planId))
-      .where(and(eq(schema.plans.eventId, event.id), eq(schema.plans.organizerId, input.organizerId)));
+      .where(
+        and(
+          eq(schema.plans.eventId, event.id),
+          eq(schema.plans.organizerId, input.organizerId),
+          or(
+            inArray(schema.plans.status, ["screening", "negotiating", "proposed", "confirmed"]),
+            eq(schema.planParticipants.humanStatus, "declined"),
+            eq(schema.planParticipants.interested, false),
+          ),
+        ),
+      );
     already = new Set(rows.map((r) => r.userId));
   }
-  const topics = [title, input.activity ?? "", ...(event?.tags ?? [])].filter(Boolean);
+  // Luma tags are someone's search words, not the event's (see planBrief).
+  const topics = [title, input.activity ?? "", ...(event && event.source !== "luma" ? event.tags : [])].filter(Boolean);
   const eligible = friends.filter((f) => {
     if (already.has(f.userId)) return false;
     if (namedIds) return namedIds.includes(f.userId);
@@ -291,8 +304,9 @@ function decide(plan: Plan, parts: Participant[], now: Date): Decision {
   const bids = invitees
     .filter((p) => p.interested && p.bidRound === plan.round && p.bid)
     .map((p) => ({ userId: p.userId, slots: p.bid! }));
-  // A slot too close to start by now can't be offered any more.
-  const live = plan.candidates.filter((c) => Date.parse(c.start) >= now.getTime() + LEAD_MS);
+  // A slot too close to start by now can't be offered any more: its answer deadline (start
+  // minus the lead) must still be ahead.
+  const live = plan.candidates.filter((c) => Date.parse(c.start) > now.getTime() + LEAD_MS);
   const best = award(scoreSlots(live, bids), plan.minAccepts - 1);
   if (best) return { action: "award", best };
 
@@ -322,6 +336,8 @@ export async function tally(db: Db, deps: AgentDeps, planId: string): Promise<vo
     const plan = await lockPlan(tx, planId);
     if (!plan || plan.round !== before.round || (plan.status !== "screening" && plan.status !== "negotiating")) return "stale";
     const parts = await getParticipants(tx, planId);
+    // The lock may have taken a while: decide (and set deadlines) as of now.
+    const now = deps.now();
     const decision = decide(plan, parts, now);
     if (decision.action === "wait") return "wait";
     if (decision.action === "award") return applyAward(tx, plan, parts, decision.best, now);
@@ -452,7 +468,10 @@ export type RespondResult =
   // The answer was to an earlier proposal (the time changed since they saw it): nothing changed.
   | { kind: "stale" }
   // The proposal ran out of time before they answered.
-  | { kind: "expired" };
+  | { kind: "expired" }
+  // "Another time" on a plan that can't look for one (a fixed-time event, or already confirmed):
+  // nothing changed.
+  | { kind: "cannot_reopen" };
 
 export async function respondToPlan(
   db: Db,
@@ -463,9 +482,10 @@ export async function respondToPlan(
   // The proposal the person saw. An answer to an older one never applies to a newer time.
   proposal: number,
 ): Promise<RespondResult> {
-  const now = deps.now();
   return db.transaction(async (tx) => {
     const plan = await lockPlan(tx, planId);
+    // Read the clock once the lock is held, so the deadline check is as of the answer itself.
+    const now = deps.now();
     if (!plan || (plan.status !== "proposed" && plan.status !== "confirmed")) return { kind: "not_pending" };
     if (proposal !== plan.proposal) return { kind: "stale" };
     const parts = await getParticipants(tx, planId);
@@ -476,14 +496,15 @@ export async function respondToPlan(
     const me = parts.find((p) => p.userId === userId);
     if (!me || !me.attending || me.humanStatus !== "pending") return { kind: "not_pending" };
     const mine = and(eq(schema.planParticipants.planId, planId), eq(schema.planParticipants.userId, userId));
+    // Any round: this round's other bids may already hold a slot; the round cap only limits new rounds.
+    const canReopen = plan.status === "proposed" && plan.kind === "flexible";
+    if (decision === "another_time" && !canReopen) return { kind: "cannot_reopen" };
     await tx
       .update(schema.chatNotices)
       .set({ status: "acted" })
       .where(and(eq(schema.chatNotices.planId, planId), eq(schema.chatNotices.userId, userId)));
 
-    // Any round: this round's other bids may already hold a slot; the round cap only limits new rounds.
-    const canReopen = plan.status === "proposed" && plan.kind === "flexible";
-    if (decision === "another_time" && canReopen) {
+    if (decision === "another_time") {
       await postMessage(tx, { planId, kind: "human_another_time", role: "user", fromUser: userId, taskId: me.taskId, round: plan.round, data: {}, dedupeKey: `another:${planId}:${userId}:${plan.proposal}` });
       // Drop the awarded slot and re-tally this round's bids, which still stand: the next best
       // slot wins if there is one, otherwise a new round starts, skipping every slot tried.
@@ -533,7 +554,7 @@ export async function respondToPlan(
       return { kind: "accepted", confirmed: false };
     }
 
-    // Decline (or another time when no more rounds are possible).
+    // Decline.
     await tx.update(schema.planParticipants).set({ humanStatus: "declined", taskState: "rejected", attending: false }).where(mine);
     await postMessage(tx, { planId, kind: "human_declined", role: "user", fromUser: userId, taskId: me.taskId, round: plan.round, data: {}, dedupeKey: `declined:${planId}:${userId}:${plan.proposal}` });
     if (plan.status === "proposed") {
@@ -593,7 +614,9 @@ export async function finalize(db: Db, deps: AgentDeps, planId: string) {
   }
   // "deleted": the organizer removed the event; nobody is told it's on a calendar after that.
   const outcome = written ? (written.deleted ? "deleted" : written.id) : plan.calendarEventId === "deleted" ? "deleted" : "none";
-  await recordFinal(db, deps, planId, outcome);
+  // Only the people this write included hear it's on the calendar; anyone who said yes during
+  // it gets their own finalize (queued by their yes), which includes them.
+  await recordFinal(db, deps, planId, outcome, new Set(going.map((p) => p.userId)));
   log("agents", "plan finalized", { plan: planId, calendar: outcome, going: going.length });
 }
 
@@ -604,15 +627,16 @@ export async function finalizeFailed(db: Db, deps: AgentDeps, planId: string) {
   logError("agents", "calendar write gave up", null, { plan: planId });
 }
 
-async function recordFinal(db: Db, deps: AgentDeps, planId: string, calendarEventId: string) {
+async function recordFinal(db: Db, deps: AgentDeps, planId: string, calendarEventId: string, covered?: Set<string>) {
   await db.transaction(async (tx) => {
     const plan = await lockPlan(tx, planId);
     if (!plan || plan.status !== "confirmed" || !plan.finalStart || !plan.finalEnd) return;
     const NOT_WRITTEN = ["none", "failed", "deleted"];
-    // Keep a real event id once there is one: a later failed update doesn't erase it, though
-    // the people it couldn't add aren't told it's on the calendar.
+    // Keep a real event id once there is one: a later failed update (or a lost Google
+    // connection) doesn't erase it, so a later finalize still updates that event, though the
+    // people it couldn't add aren't told it's on the calendar.
     const hadEvent = Boolean(plan.calendarEventId && !NOT_WRITTEN.includes(plan.calendarEventId));
-    const eventId = hadEvent && calendarEventId === "failed" ? plan.calendarEventId! : calendarEventId;
+    const eventId = hadEvent && (calendarEventId === "failed" || calendarEventId === "none") ? plan.calendarEventId! : calendarEventId;
     const onCalendar = !NOT_WRITTEN.includes(calendarEventId);
     await tx.update(schema.plans).set({ calendarEventId: eventId, updatedAt: deps.now() }).where(eq(schema.plans.id, planId));
     await postMessage(tx, {
@@ -635,6 +659,7 @@ async function recordFinal(db: Db, deps: AgentDeps, planId: string, calendarEven
     );
     for (const p of goingOf(await getParticipants(tx, planId))) {
       if (told.has(p.userId)) continue;
+      if (onCalendar && covered && !covered.has(p.userId)) continue;
       await enqueue(tx, {
         kind: "surface",
         userId: p.userId,

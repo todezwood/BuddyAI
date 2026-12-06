@@ -47,8 +47,15 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1796518379529,
-      "tag": "0006_agent_network",
+      "when": 1796519982606,
+      "tag": "0006_chat_generation",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796521876008,
+      "tag": "0007_agent_network",
       "breakpoints": true
     }
   ]

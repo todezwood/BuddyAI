@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { schema, type Db } from "@/lib/db";
 import { calendarEventIdFor, respondToPlan, startPlan } from "./coordinator";
 import type { AgentDeps } from "./deps";
-import { getThread, listMyPlans, listNotices, noticesForContext } from "./store";
+import { getThread, hideNoticesForStartOver, listMyPlans, listNotices, noticesForContext } from "./store";
 import { localDayKey, zonedTime } from "./slots";
 import { busyAt, card, fakeDecider, makeDeps, network, profile, settle } from "./test-helpers";
 
@@ -313,5 +313,97 @@ describe("agent network: answers and late yeses", () => {
     await settle(db, deps);
     expect(written).toHaveLength(0);
     expect((await listMyPlans(db, alex))[0].status).toBe("expired");
+  });
+});
+
+describe("agent network: review fixes", () => {
+  it("refuses 'another time' on a fixed-time event without changing anything", async () => {
+    const { db, alex, jordan } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+    await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"] });
+    await settle(db, deps);
+    const planId = (await listMyPlans(db, alex))[0].id;
+
+    expect(await answer(db, deps, jordan, planId, "another_time")).toEqual({ kind: "cannot_reopen" });
+    const [mine] = await listMyPlans(db, jordan);
+    expect(mine).toMatchObject({ status: "proposed", myStatus: "pending", canRespond: true });
+    expect((await db.select().from(schema.chatNotices)).every((n) => n.status !== "acted")).toBe(true);
+  });
+
+  it("tells a late yes it's on the calendar only once a write has included them", async () => {
+    const { db, alex, jordan, sam } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps, written } = makeDeps({ decider, now: NOW });
+    await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan", "Sam"] });
+    await settle(db, deps);
+    const planId = (await listMyPlans(db, alex))[0].id;
+    await answer(db, deps, alex, planId, "accept");
+    await answer(db, deps, jordan, planId, "accept");
+
+    // Sam says yes while the first write (Alex and Jordan only) is in flight, and the write
+    // that would add Sam fails for good.
+    const write = deps.writeCalendarEvent;
+    let lateYes = true;
+    deps.writeCalendarEvent = async (...args) => {
+      if (lateYes) {
+        lateYes = false;
+        await answer(db, deps, sam, planId, "accept");
+        return write(...args);
+      }
+      throw new Error("Google is down");
+    };
+    for (let i = 0; i < 6; i++) {
+      await settle(db, deps);
+      deps.now = () => new Date(NOW.getTime() + (i + 1) * 3600_000);
+    }
+
+    expect(written[0][1].attendeeEmails).toEqual(["jordan@example.com"]);
+    const samConfirmed = (await listNotices(db, sam)).filter((n) => n.text.startsWith("[confirmed"));
+    expect(samConfirmed).toHaveLength(1);
+    expect(samConfirmed[0].text).toContain("couldn't confirm it made it onto the calendar");
+  });
+
+  it("after Start over, keeps only plans still waiting on an answer, and tells Buddy again", async () => {
+    const { db, alex, jordan } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+    await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"] });
+    await settle(db, deps);
+    const planId = (await listMyPlans(db, alex))[0].id;
+    await answer(db, deps, alex, planId, "accept");
+
+    // Both already told Buddy at a history of 12 messages.
+    expect(await noticesForContext(db, alex, 12)).not.toBeNull();
+    expect(await noticesForContext(db, jordan, 12)).not.toBeNull();
+    await db.update(schema.chatNotices).set({ anchor: 12 });
+
+    // Alex already answered: their notice goes. Jordan's is still waiting: it moves to the top.
+    await hideNoticesForStartOver(db, alex);
+    await hideNoticesForStartOver(db, jordan);
+    expect(await listNotices(db, alex)).toEqual([]);
+    expect(await noticesForContext(db, alex, 0)).toBeNull();
+    const [kept] = await listNotices(db, jordan);
+    expect(kept).toMatchObject({ kind: "suggestion", anchor: 0 });
+    expect(await noticesForContext(db, jordan, 0)).toContain(`awaiting their answer to proposal 1`);
+  });
+
+  it("never pairs an older notice's text with a newer proposal's number", async () => {
+    const { db, alex, jordan } = await network();
+    await addConcert(db);
+    const { decider } = fakeDecider();
+    const { deps } = makeDeps({ decider, now: NOW });
+    await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "tm:calvin", friendNames: ["Jordan"] });
+    await settle(db, deps);
+    const planId = (await listMyPlans(db, alex))[0].id;
+    // As if the time changed since Jordan's notice was written.
+    await db.update(schema.plans).set({ proposal: 2 }).where(eq(schema.plans.id, planId));
+
+    const context = await noticesForContext(db, jordan, 0);
+    expect(context).not.toContain("awaiting their answer to proposal");
+    expect(context).toContain("haven't seen proposal 2");
   });
 });

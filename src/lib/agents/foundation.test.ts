@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTestDb, schema } from "@/lib/db";
 import { judgeAvailability } from "./calendar";
-import { claim, complete, enqueue, enqueueOnce, fail, MAX_ATTEMPTS, reapExhausted } from "./queue";
+import { claim, complete, enqueue, enqueueOnce, fail, findExhausted, markFailed, MAX_ATTEMPTS } from "./queue";
 import { award, generateCandidates, localDayKey, nextRound, scoreSlots, zonedTime } from "./slots";
 
 const slot = (day: string, hour = 19) => {
@@ -29,6 +29,15 @@ describe("slots", () => {
     });
     // Mon–Thu are weeknights; Fri evening, Sat and Sun count as weekend.
     expect(all.map((s) => localDayKey(new Date(s.start)))).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]);
+  });
+
+  it("offers a slot only when it starts more than two hours from now", () => {
+    const opts = { windowEnd: new Date("2026-12-08T07:59:00Z"), startHour: 19, durationMinutes: 120, weeknights: true, weekends: true };
+    // Mon 7pm PT is 2026-12-08T03:00Z.
+    const exactly = new Date("2026-12-08T01:00:00Z"); // 5pm: exactly two hours before
+    const under = new Date("2026-12-08T00:59:00Z"); // 4:59pm: a minute more than two hours
+    expect(generateCandidates({ ...opts, windowStart: exactly, now: exactly })).toEqual([]);
+    expect(generateCandidates({ ...opts, windowStart: under, now: under })).toHaveLength(1);
   });
 
   it("spreads rounds and never repeats a tried slot", () => {
@@ -147,6 +156,10 @@ describe("queue", () => {
     const third = await claim(db, new Date(now.getTime() + 60 * 60_000));
     expect(third?.attempts).toBe(3);
     expect(await fail(db, third!, new Error("boom"), now)).toBe("gave_up");
+    // Out of attempts: it stays running until the give-up step has run and marks it failed.
+    expect((await db.select().from(schema.agentTasks))[0].status).toBe("running");
+    expect(await markFailed(db, task!, "late")).toBe(false);
+    expect(await markFailed(db, third!, "boom")).toBe(true);
     const [row] = await db.select().from(schema.agentTasks);
     expect(row.status).toBe("failed");
   });
@@ -174,9 +187,12 @@ describe("queue", () => {
     }
     // Out of attempts: not claimed again, but reaped so the give-up step runs.
     expect(await claim(db, at)).toBeNull();
-    const reaped = await reapExhausted(db, at);
+    const reaped = await findExhausted(db, at);
     expect(reaped.map((t) => t.dedupeKey)).toEqual(["crashy"]);
-    expect(await reapExhausted(db, at)).toEqual([]);
+    // Still found until the give-up step has run and marked it failed.
+    expect(await findExhausted(db, at)).toHaveLength(1);
+    expect(await markFailed(db, reaped[0], "lease expired")).toBe(true);
+    expect(await findExhausted(db, at)).toEqual([]);
   });
 
   it("queues a scout once per key, even after the first one finished", async () => {

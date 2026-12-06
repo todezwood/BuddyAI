@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import { schema, type Db } from "@/lib/db";
 import type { SlotPref } from "@/lib/db/schema";
 import { getFriendCards } from "@/lib/friends/store";
@@ -20,10 +20,21 @@ export async function bid(db: Db, deps: AgentDeps, planId: string, userId: strin
   const me = (await getParticipants(db, planId)).find((p) => p.userId === userId && p.role === "invitee");
   if (!me || me.bidRound === round || me.taskState === "failed" || me.humanStatus === "declined") return;
 
-  await db
+  // Only while this bid is still open: a run whose lease ran out may find the person already
+  // marked failed (or their bid in), and must not bring them back.
+  const started = await db
     .update(schema.planParticipants)
     .set({ taskState: "working" })
-    .where(and(eq(schema.planParticipants.planId, planId), eq(schema.planParticipants.userId, userId)));
+    .where(
+      and(
+        eq(schema.planParticipants.planId, planId),
+        eq(schema.planParticipants.userId, userId),
+        inArray(schema.planParticipants.taskState, ["submitted", "working"]),
+        or(isNull(schema.planParticipants.bidRound), ne(schema.planParticipants.bidRound, round)),
+      ),
+    )
+    .returning({ userId: schema.planParticipants.userId });
+  if (!started.length) return;
 
   const availability = await checkAvailability(deps.calendar, userId, plan.candidates);
   let interested = me.interested ?? true;
@@ -49,9 +60,11 @@ export async function bid(db: Db, deps: AgentDeps, planId: string, userId: strin
       });
       interested = screen.interested;
       declineReason = interested ? null : (screen.declineReason ?? "not_interested");
+      // Only the exact ids offered ("0", "1", ...); anything else counts as unlabeled.
       for (const s of screen.slots) {
+        if (!/^(0|[1-9]\d*)$/.test(s.slotId)) continue;
         const i = Number(s.slotId);
-        if (Number.isInteger(i)) prefs.set(i, s.pref);
+        if (i < availability.slots.length) prefs.set(i, s.pref);
       }
       const unlabeled = availability.slots.filter((s, i) => s.verdict !== "busy" && s.verdict !== "away" && !prefs.has(i)).length;
       if (interested && unlabeled) logError("agents", "screen left slots unlabeled", null, { plan: planId, user: userId, unlabeled });

@@ -41,6 +41,8 @@ export const buddyConversations = pgTable("buddy_conversations", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   messages: jsonb("messages").$type<BetaMessageParam[]>().notNull().default([]),
+  // Goes up on every Start over, so a round that began before it can tell and not store itself.
+  generation: integer("generation").notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -352,6 +354,11 @@ export const chatNotices = pgTable(
     // Chat history length when this was last put in Buddy's per-turn context. If that round
     // was never stored, history is still that long, so the next turn includes it again.
     contextAnchor: integer("context_anchor"),
+    // The plan's proposal this notice describes, so an older notice is never taken as the
+    // answer target for a newer time.
+    proposal: integer("proposal"),
+    // Hidden by Start over: no longer shown in the chat or given to Buddy as context.
+    hidden: boolean("hidden").notNull().default(false),
     dedupeKey: text("dedupe_key").unique(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
