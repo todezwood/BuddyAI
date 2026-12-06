@@ -11,6 +11,7 @@ import { getSpotifyConnection } from "@/lib/music/store";
 import { getOnboardingStage } from "@/lib/profile/store";
 import { voiceConfigured } from "@/lib/voice/deepgram";
 import { AppShell, Loading } from "../_components/app-shell";
+import { BuddyAvatar } from "../_components/buddy-avatar";
 import { formatWhen, SOURCE_NAMES } from "../_components/format";
 import { BuddyChat } from "./buddy-chat";
 
@@ -46,7 +47,7 @@ async function Conversation() {
 
   return (
     <div className="flex flex-1 flex-col gap-3">
-      <Bubble>Hey {firstName}! I&apos;m keeping an eye out for things you&apos;d love in {user.city}.</Bubble>
+      <Bubble first>Hey {firstName}! I&apos;m keeping an eye out for things you&apos;d love in {user.city}.</Bubble>
       {spotify ? (
         <Suspense fallback={<Bubble muted>Checking who&apos;s playing near you…</Bubble>}>
           <ShowPitches userId={user.id} city={user.city} />
@@ -54,7 +55,7 @@ async function Conversation() {
       ) : (
         <Bubble>
           Connect Spotify and I&apos;ll tell you when artists you listen to are playing nearby.{" "}
-          <a href="/api/auth/spotify" className="underline">
+          <a href="/api/auth/spotify" className="text-accent-deep underline underline-offset-2">
             Connect Spotify
           </a>
         </Bubble>
@@ -83,7 +84,7 @@ async function ShowPitches({ userId, city }: { userId: string; city: string }) {
           <strong>{matchedArtists.map((a) => a.name).join(" & ")}</strong>{" "}
           {matchedArtists.length > 1 ? "are" : "is"} playing {event.venue ?? "nearby"},{" "}
           {formatWhen(event.startAt, event.timezone)}. Want to go?{" "}
-          <a href={event.url} target="_blank" rel="noreferrer" className="underline">
+          <a href={event.url} target="_blank" rel="noreferrer" className="text-accent-deep underline underline-offset-2">
             Tickets on {SOURCE_NAMES[event.source] ?? event.source} ↗
           </a>
         </Bubble>
@@ -92,14 +93,12 @@ async function ShowPitches({ userId, city }: { userId: string; city: string }) {
   );
 }
 
-function Bubble({ children, muted = false }: { children: React.ReactNode; muted?: boolean }) {
+// Buddy's opening lines. The first one carries Buddy's avatar; the rest line up under it.
+function Bubble({ children, muted = false, first = false }: { children: React.ReactNode; muted?: boolean; first?: boolean }) {
   return (
-    <p
-      className={`w-fit max-w-[85%] rounded-2xl rounded-tl-sm bg-neutral-100 px-4 py-3 dark:bg-neutral-900 ${
-        muted ? "text-neutral-500" : ""
-      }`}
-    >
-      {children}
-    </p>
+    <div className="flex max-w-[85%] items-start gap-2">
+      {first ? <BuddyAvatar size={28} className="mt-1" /> : <span aria-hidden className="w-7 shrink-0" />}
+      <p className={`w-fit rounded-bubble rounded-tl-md bg-sunken px-4 py-3 ${muted ? "text-ink-soft" : ""}`}>{children}</p>
+    </div>
   );
 }

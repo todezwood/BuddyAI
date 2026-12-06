@@ -132,5 +132,7 @@ const appPublic = path.join(brandDir, "..", "public", "buddy");
 if (fs.existsSync(path.join(brandDir, "..", "public"))) {
   fs.mkdirSync(appPublic, { recursive: true });
   for (const pose of Object.keys(faces)) fs.writeFileSync(path.join(appPublic, `${pose}.svg`), files[`buddy-${pose}.svg`]);
+  // The landing page uses the huddle and the headline doodle too.
+  for (const name of ["huddle.svg", "doodle-underline.svg"]) fs.writeFileSync(path.join(appPublic, name), files[name]);
   console.log("wrote public/buddy/*.svg");
 }
