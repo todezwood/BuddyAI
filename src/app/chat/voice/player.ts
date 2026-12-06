@@ -75,7 +75,7 @@ export class SpeechQueue {
       .catch(() => {})
       .finally(() => URL.revokeObjectURL(url));
     // Fetch the filler once, after the first tap, so it's ready before the first tool call.
-    this.filler ??= this.fetchSpeech(FILLER_TEXT, 0, new AbortController().signal);
+    this.filler ??= this.fetchSpeech(FILLER_TEXT, -1, new AbortController().signal);
   }
 
   // Starts a new reply: sequence numbers (for the logs) and the first-audio callback reset.
@@ -121,7 +121,7 @@ export class SpeechQueue {
       const res = await fetch("/api/voice/speak", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, seq: Math.max(seq, 0) }),
+        body: JSON.stringify({ text, seq }),
         signal,
       });
       if (res.status === 503) this.onUnavailable();

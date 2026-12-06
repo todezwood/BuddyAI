@@ -5,10 +5,11 @@ import { MAX_CHUNK } from "@/lib/voice/chunker";
 import { DeepgramError, synthesize, VoiceNotConfigured } from "@/lib/voice/deepgram";
 import { chatUserOrResponse } from "@/lib/voice/request";
 
-const Body = z.object({ text: z.string().trim().min(1).max(MAX_CHUNK), seq: z.number().int().min(0).max(1000) });
+const Body = z.object({ text: z.string().trim().min(1).max(MAX_CHUNK), seq: z.number().int().min(-1).max(1000) });
 
 // One sentence of Buddy's reply → MP3. The browser asks for each sentence as the reply streams in
-// and plays them in order; seq is only for the logs (seq=0 is the first audio of a reply).
+// and plays them in order; seq is only for the logs (seq=0 is the first sentence of a reply,
+// seq=-1 the "looking that up" filler).
 export async function POST(request: Request) {
   const auth = await chatUserOrResponse();
   if ("response" in auth) return auth.response;
