@@ -3,6 +3,7 @@ import { fetchRaListings, normalizeRaListing, raAreaForCity, RaBlockedError } fr
 import { fetchTicketmasterMusic, normalizeTicketmasterEvent, tmAreaForCity } from "./ticketmaster";
 import { lastSourceFetch, recordSourceFetch, upsertMusicEvents } from "./store";
 import type { MusicEvent } from "./types";
+import { logError } from "@/lib/log";
 
 const HOUR = 60 * 60 * 1000;
 // After a success or a block, wait a day. After an ordinary error, try again in an hour.
@@ -80,7 +81,7 @@ async function refresh(db: Db, city: string, now: Date, fetchers: MusicFetchers)
         if (error instanceof NotConfigured) return { source, status: "not_configured" };
         const blocked = error instanceof RaBlockedError;
         const detail = error instanceof Error ? error.message : String(error);
-        console.error(`Music source ${source} failed for ${city}`, error);
+        logError("music", "music source failed", error, { source, city });
         await recordSourceFetch(db, { source, city, status: blocked ? "blocked" : "error", fetchedAt: now, detail });
         return { source, status: blocked ? "blocked" : "error", detail };
       }

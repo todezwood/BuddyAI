@@ -14,6 +14,7 @@ import { AppShell, Loading } from "../_components/app-shell";
 import { AppRow, Notice } from "../_components/ui";
 import { disconnectLuma, disconnectSpotify, refreshSpotify } from "./actions";
 import { BuddyAvatar } from "../_components/buddy-avatar";
+import { logError } from "@/lib/log";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -199,7 +200,7 @@ async function SpotifyRow({ userId }: { userId: string }) {
     state = await loadMusicTaste(db, userId);
   } catch (error) {
     // Connected, but Spotify failed and there's no earlier snapshot to fall back on.
-    console.error("Loading Spotify artists failed", error);
+    logError("music", "loading Spotify artists failed", error, { user: userId });
     state = "error";
   }
 

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { log } from "@/lib/log";
+import { log, logError } from "@/lib/log";
 import { revokeLumaToken } from "@/lib/luma/oauth";
 import { deleteLumaConnection, getLumaConnection } from "@/lib/luma/store";
 import { loadMusicTaste } from "@/lib/music/service";
@@ -23,7 +23,7 @@ export async function refreshSpotify() {
   try {
     await loadMusicTaste(db, user.id, { force: true });
   } catch (error) {
-    console.error("Refreshing Spotify failed", error);
+    logError("music", "refreshing Spotify failed", error, { user: user.id });
     redirect("/profile?spotify=error");
   }
   redirect("/profile");

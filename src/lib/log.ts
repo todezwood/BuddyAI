@@ -21,9 +21,54 @@ export function log(tag: LogTag, message: string, fields?: Fields) {
   console.log(format(tag, message, fields));
 }
 
+// OAuth form fields and bearer headers, in case one ends up inside an error message. Short values
+// ("status code: 500") are left alone; real tokens and codes are long.
+const SECRET_PATTERNS: [RegExp, string][] = [
+  [/((?:refresh_token|access_token|id_token|client_secret|code_verifier|code)["']?\s*[=:]\s*["']?)[^\s&"',}]{12,}/gi, "$1[redacted]"],
+  [/(Bearer\s+)[A-Za-z0-9._~+/-]{12,}=*/gi, "$1[redacted]"],
+];
+
+export function redactSecrets(text: string) {
+  return SECRET_PATTERNS.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), text);
+}
+
+const MAX_CAUSES = 3;
+
+// What may be logged about an error: its name, message, codes and causes. Never the object itself:
+// HTTP client errors (gaxios, which google-auth-library uses) carry the request they sent, and for
+// a token refresh that request body holds the user's refresh token.
+export function describeError(error: unknown): Fields {
+  const out: Fields = {};
+  let current: unknown = error;
+  for (let depth = 0; depth <= MAX_CAUSES && current !== undefined && current !== null; depth++) {
+    const prefix = depth === 0 ? "error" : `cause${depth}`;
+    if (!(current instanceof Error)) {
+      out[prefix] = redactSecrets(typeof current === "string" ? current : (safeJson(current) ?? typeof current));
+      break;
+    }
+    out[prefix] = redactSecrets(`${current.name}: ${current.message}`);
+    const extra = current as Error & { status?: unknown; code?: unknown };
+    if (typeof extra.status === "number") out[`${prefix}_status`] = extra.status;
+    if (typeof extra.code === "string" || typeof extra.code === "number") out[`${prefix}_code`] = extra.code;
+    current = current.cause;
+  }
+  return out;
+}
+
+function safeJson(value: unknown) {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return undefined;
+  }
+}
+
 // Anthropic SDK errors carry the API request ID, which is what Anthropic support asks for.
 export function logError(tag: LogTag, message: string, error: unknown, fields?: Fields) {
   const requestId =
     error && typeof error === "object" && "requestID" in error ? String(error.requestID) : undefined;
-  console.error(format(tag, message, { ...fields, request_id: requestId }), error);
+  const stack = error instanceof Error && error.stack ? redactSecrets(error.stack) : undefined;
+  const line = format(tag, message, { ...fields, ...describeError(error), request_id: requestId });
+  if (stack) console.error(line, `\n${stack}`);
+  else console.error(line);
 }
