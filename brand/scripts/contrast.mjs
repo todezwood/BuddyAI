@@ -8,6 +8,9 @@
 // Exit code is 1 if any pairing marked "allowed" misses its threshold.
 // Keep the palette here in sync with brand/tokens/buddy-theme.css.
 
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 export const palette = {
   // Surfaces
   canvas: "#FFF8EE", // warm cream page background
@@ -17,7 +20,7 @@ export const palette = {
   // Ink & lines
   ink: "#2A2420", // body text, dark buttons (= neutral-900)
   inkMuted: "#6E635A", // secondary text (= neutral-500)
-  inkSoft: "#8C7F74", // placeholders, loading text only (= neutral-400)
+  inkSoft: "#756A61", // placeholders, loading text (= neutral-400); still 4.5:1 — it is text
   line: "#E8DED2", // hairline borders (= neutral-200), decorative
   lineStrong: "#998A7C", // input + chip borders (= neutral-300), must be 3:1
 
@@ -56,8 +59,9 @@ export const pairs = [
   ["inkMuted", "canvas", "text", true, "Secondary text on the page"],
   ["inkMuted", "surface", "text", true, "Secondary text on cards"],
   ["inkMuted", "sunken", "text", true, "Secondary text in Buddy bubble"],
-  ["inkSoft", "canvas", "large", true, "Placeholder / loading only"],
-  ["inkSoft", "surface", "large", true, "Placeholder in inputs"],
+  ["inkSoft", "canvas", "text", true, "Placeholder / loading text on page"],
+  ["inkSoft", "surface", "text", true, "Placeholder in inputs"],
+  ["inkSoft", "sunken", "text", true, "Loading text in Buddy bubble"],
   ["surface", "ink", "text", true, "White text on dark (ink) button / user bubble"],
   ["ink", "coral", "text", true, "Primary CTA label (coral button)"],
   ["surface", "coral", "text", false, "White on coral — DON'T"],
@@ -117,7 +121,9 @@ const rows = pairs.map(([fg, bg, kind, allowed, note]) => {
   return { fg, bg, kind, allowed, note, r, pass, ok: allowed ? pass : true };
 });
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a CLI only when executed directly (works with spaces/symlinks in the path).
+const isMain = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
   const md = process.argv.includes("--md");
   if (md) {
     console.log("| Foreground | Background | Use | Ratio | Needs | Verdict |");

@@ -9,7 +9,7 @@
 | `bg-background` | `bg-canvas` | `bg-background` still works (aliased) |
 | `text-neutral-900` | `text-ink` | |
 | `text-neutral-500`, `text-neutral-600` | `text-ink-muted` | 42 uses of 500 |
-| `text-neutral-400` (loading bubble) | `text-ink-soft` | Loading and placeholder only |
+| `text-neutral-400` (loading bubble) | `text-ink-soft` | Loading and placeholder text (4.5:1) |
 | `border-neutral-200`, `divide-neutral-200` | `border-line`, `divide-line` | Cards and dividers |
 | `border-neutral-300` (inputs, chips) | `border-line-strong` | |
 | `focus:border-neutral-900` | `focus:border-accent-deep` | The global `:focus-visible` ring also applies |
