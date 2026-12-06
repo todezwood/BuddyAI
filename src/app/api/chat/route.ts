@@ -1,0 +1,78 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { getCurrentUser } from "@/lib/auth";
+import { runChatRound } from "@/lib/chat/engine";
+import { appendChatTurns, getChatHistory } from "@/lib/chat/store";
+import { MAX_MESSAGE_CHARS, type ChatFrame } from "@/lib/chat/types";
+import { db } from "@/lib/db";
+import { log, logError } from "@/lib/log";
+import { getOnboardingStage } from "@/lib/profile/store";
+
+const Body = z.object({ text: z.string().trim().min(1).max(MAX_MESSAGE_CHARS) });
+
+// One round of chatting with Buddy. The client sends only its new message; history always comes
+// from the database. Streams newline-delimited JSON frames (see ChatFrame), then stores the
+// whole round in one append, and only if the round completed.
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) return new Response("Not signed in", { status: 401 });
+  if ((await getOnboardingStage(db, user.id)) !== "done") {
+    return new Response("Finish onboarding first", { status: 409 });
+  }
+  const body = Body.safeParse(await request.json().catch(() => null));
+  if (!body.success) return new Response("Invalid request", { status: 400 });
+
+  const history = await getChatHistory(db, user.id);
+  const abort = new AbortController();
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const emit = (frame: ChatFrame) => {
+        if (!abort.signal.aborted) controller.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
+      };
+      try {
+        const result = await runChatRound({
+          db,
+          user: { id: user.id, name: user.name, city: user.city },
+          history,
+          text: body.data.text,
+          signal: abort.signal,
+          emit,
+        });
+        if (result.kind === "ok") {
+          await appendChatTurns(db, user.id, result.turns);
+        } else {
+          log("chat", "round discarded", { user: user.id, reason: result.reason });
+          emit({
+            type: "error",
+            text:
+              result.reason === "refusal"
+                ? "Sorry, I can't help with that one. Ask me about something else?"
+                : "I lost my train of thought there. Please send that again.",
+          });
+        }
+        emit({ type: "done" });
+      } catch (error) {
+        if (abort.signal.aborted) return;
+        logError("chat", "round failed", error, { user: user.id });
+        const busy = error instanceof Anthropic.RateLimitError || error instanceof Anthropic.InternalServerError;
+        emit({
+          type: "error",
+          text: busy
+            ? "Buddy is busy right now. Please send that again in a moment."
+            : "Something went wrong on my end. Please send that again.",
+        });
+      } finally {
+        if (!abort.signal.aborted) controller.close();
+      }
+    },
+    cancel() {
+      abort.abort();
+    },
+  });
+
+  return new Response(stream, {
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
