@@ -10,6 +10,7 @@ import { LumaNotConnected, searchLumaEvents } from "@/lib/luma/mcp";
 import { LumaReconnectNeeded } from "@/lib/luma/oauth";
 import { findShowsForUser, loadMusicTaste } from "@/lib/music/service";
 import { formatWhen } from "@/app/_components/format";
+import { PLAN_TOOLS, planToolStatus, runPlanTool } from "@/lib/agents/chat-tools";
 import type { ChatUser } from "./context";
 import type { EventCard } from "./types";
 
@@ -77,6 +78,8 @@ export const TOOLS: BetaTool[] = [
       additionalProperties: false,
     },
   },
+  // Plans with friends, through the agent network (src/lib/agents).
+  ...PLAN_TOOLS,
 ];
 
 export type ToolOutcome = { content: string; isError?: boolean; cards?: EventCard[] };
@@ -98,7 +101,7 @@ export function toolStatus(name: string, input: unknown): string {
     case "get_friend_cards":
       return "Looking at your friends' cards…";
     default:
-      return "";
+      return planToolStatus(name);
   }
 }
 
@@ -114,7 +117,7 @@ export async function runTool(db: Db, user: ChatUser, name: string, input: unkno
       case "show_event_cards":
         return await showCards(db, input);
       default:
-        return { content: `Unknown tool: ${name}`, isError: true };
+        return (await runPlanTool(db, user, name, input)) ?? { content: `Unknown tool: ${name}`, isError: true };
     }
   } catch (error) {
     logError("chat", "tool failed", error, { user: user.id, tool: name });

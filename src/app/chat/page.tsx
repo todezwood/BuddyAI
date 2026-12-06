@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { listNotices } from "@/lib/agents/store";
 import { getCurrentUser } from "@/lib/auth";
 import { shownEventIds, visibleItems } from "@/lib/chat/history";
 import { getChatHistory } from "@/lib/chat/store";
@@ -34,7 +35,13 @@ async function Conversation() {
   const firstName = user.name.split(" ")[0];
   const [spotify, history] = await Promise.all([getSpotifyConnection(db, user.id), getChatHistory(db, user.id)]);
   const cards = await getEventCards(db, shownEventIds(history));
-  const items = visibleItems(history, new Map(cards.map((card) => [card.id, card])));
+  const cardsById = new Map(cards.map((card) => [card.id, card]));
+  const items = visibleItems(history, cardsById);
+  // Each plan notice sits after the chat items that existed when Buddy surfaced it.
+  const notices = (await listNotices(db, user.id)).map((n) => ({
+    ...n,
+    at: visibleItems(history.slice(0, n.anchor), cardsById).length,
+  }));
 
   return (
     <div className="flex flex-1 flex-col gap-3">
@@ -51,7 +58,7 @@ async function Conversation() {
           </a>
         </Bubble>
       )}
-      <BuddyChat initialItems={items} />
+      <BuddyChat initialItems={items} initialNotices={notices} />
     </div>
   );
 }

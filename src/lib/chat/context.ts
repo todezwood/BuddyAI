@@ -1,5 +1,6 @@
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { Db } from "@/lib/db";
+import { noticesForContext } from "@/lib/agents/store";
 import { getFullProfile } from "@/lib/profile/store";
 
 const TIME_ZONE = "America/Los_Angeles";
@@ -43,5 +44,8 @@ export async function buildTurnContext(db: Db, user: ChatUser, history: BetaMess
       block,
     );
   }
+  // Plan suggestions and updates the agent network showed in the chat since the last turn.
+  const updates = await noticesForContext(db, user.id, history.length);
+  if (updates) lines.push(updates);
   return lines.join("\n\n");
 }

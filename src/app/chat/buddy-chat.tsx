@@ -1,14 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { MAX_MESSAGE_CHARS, type ChatFrame, type ChatItem, type EventCard } from "@/lib/chat/types";
 import { formatPrice, formatWhen, SOURCE_NAMES } from "../_components/format";
 import { startOver } from "./actions";
+import { PlanNotice } from "./plan-notice";
+import { usePlanNotices, type PlacedNotice } from "./use-plan-notices";
 
 const SUGGESTIONS = ["What's fun this weekend?", "Any shows I'd like coming up?", "Find me a good food event"];
 
-export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
+export function BuddyChat({ initialItems, initialNotices = [] }: { initialItems: ChatItem[]; initialNotices?: PlacedNotice[] }) {
   const [items, setItems] = useState(initialItems);
+  // Plans with friends that Buddy surfaced, placed between chat items (src/lib/agents).
+  const { notices, updatePlan, clearNotices } = usePlanNotices(initialNotices, items.length);
+  const latestForPlan = new Map(notices.map((n) => [n.plan?.id ?? n.id, n.id]));
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -17,7 +22,7 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
   // leaves it hidden behind the sticky message box and the tab bar.
   useEffect(() => {
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
-  }, [items, status]);
+  }, [items, status, notices.length]);
 
   function apply(frame: ChatFrame) {
     if (frame.type === "status") return setStatus(frame.text);
@@ -67,6 +72,8 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
     try {
       await startOver();
       setItems([]);
+      // Plans still waiting on an answer come back at the top on the next poll.
+      clearNotices();
     } catch {
       apply({ type: "error", text: "I couldn't start over just now. Please try again." });
     } finally {
@@ -84,22 +91,16 @@ export function BuddyChat({ initialItems }: { initialItems: ChatItem[] }) {
 
   return (
     <>
-      {items.map((item, i) =>
-        item.kind === "cards" ? (
-          <Cards key={i} cards={item.cards} />
-        ) : (
-          <p
-            key={i}
-            className={
-              item.kind === "user"
-                ? "ml-10 w-fit max-w-[85%] self-end whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-neutral-900 px-4 py-3 text-white dark:bg-white dark:text-neutral-900"
-                : "w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-neutral-100 px-4 py-3 dark:bg-neutral-900"
-            }
-          >
-            {item.text}
-          </p>
-        ),
-      )}
+      {Array.from({ length: items.length + 1 }, (_, i) => (
+        <Fragment key={i}>
+          {notices
+            .filter((n) => Math.min(n.at, items.length) === i)
+            .map((n) => (
+              <PlanNotice key={n.id} notice={n} withCard={latestForPlan.get(n.plan?.id ?? n.id) === n.id} onPlan={updatePlan} />
+            ))}
+          {i < items.length ? <Item item={items[i]} /> : null}
+        </Fragment>
+      ))}
       {status ? <p className="text-sm text-neutral-500">{status}</p> : null}
 
       <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] mt-auto flex flex-col gap-2 bg-background pb-4 pt-4">
@@ -187,5 +188,21 @@ function Cards({ cards }: { cards: EventCard[] }) {
         );
       })}
     </ul>
+  );
+}
+
+// One chat item: something the user said, Buddy's words, or the events Buddy showed.
+function Item({ item }: { item: ChatItem }) {
+  if (item.kind === "cards") return <Cards cards={item.cards} />;
+  return (
+    <p
+      className={
+        item.kind === "user"
+          ? "ml-10 w-fit max-w-[85%] self-end whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-neutral-900 px-4 py-3 text-white dark:bg-white dark:text-neutral-900"
+          : "w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tl-sm bg-neutral-100 px-4 py-3 dark:bg-neutral-900"
+      }
+    >
+      {item.text}
+    </p>
   );
 }
