@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createTestDb, schema } from "@/lib/db";
-import { deleteSpotifyConnectionIfCurrent, getMusicTaste, getSpotifyConnection, saveMusicTaste, saveSpotifyConnection } from "./store";
+import {
+  deleteSpotifyConnectionIfCurrent,
+  getMusicTaste,
+  getSpotifyConnection,
+  saveMusicTaste,
+  saveSpotifyConnection,
+  updateSpotifyRefreshToken,
+} from "./store";
 
 async function setup() {
   const db = await createTestDb();
@@ -31,5 +38,19 @@ describe("deleteSpotifyConnectionIfCurrent", () => {
     expect(await deleteSpotifyConnectionIfCurrent(db, userId, old.connectedAt)).toBe(false);
     expect((await getSpotifyConnection(db, userId))?.refreshToken).toBe("new");
     expect(await getMusicTaste(db, userId)).not.toBeNull();
+  });
+});
+
+describe("updateSpotifyRefreshToken", () => {
+  it("saves a rotated token only onto the connection it came from", async () => {
+    const { db, userId } = await setup();
+    const old = (await getSpotifyConnection(db, userId))!;
+    await updateSpotifyRefreshToken(db, userId, old.connectedAt, "rotated");
+    expect((await getSpotifyConnection(db, userId))?.refreshToken).toBe("rotated");
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await saveSpotifyConnection(db, userId, { spotifyUserId: "s2", refreshToken: "new-account", scopes: null });
+    await updateSpotifyRefreshToken(db, userId, old.connectedAt, "late-from-old-account");
+    expect((await getSpotifyConnection(db, userId))?.refreshToken).toBe("new-account");
   });
 });

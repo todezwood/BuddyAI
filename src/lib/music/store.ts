@@ -24,11 +24,19 @@ export async function getSpotifyConnection(db: Db, userId: string) {
   return row ?? null;
 }
 
-export async function updateSpotifyRefreshToken(db: Db, userId: string, refreshToken: string) {
-  await db
-    .update(schema.spotifyConnections)
-    .set({ refreshToken })
-    .where(eq(schema.spotifyConnections.userId, userId));
+// The user's Spotify connection, but only the one made at `connectedAt`. A reconnect replaces
+// the row with a new connectedAt, so work started under the old connection can't touch it.
+function isConnection(userId: string, connectedAt: Date) {
+  return and(
+    eq(schema.spotifyConnections.userId, userId),
+    // Postgres keeps microseconds; a JS Date only has milliseconds.
+    sql`date_trunc('milliseconds', ${schema.spotifyConnections.connectedAt}) = ${connectedAt.toISOString()}::timestamptz`,
+  );
+}
+
+// Spotify may rotate the refresh token on use. Save it only onto the connection it belongs to.
+export async function updateSpotifyRefreshToken(db: Db, userId: string, connectedAt: Date, refreshToken: string) {
+  await db.update(schema.spotifyConnections).set({ refreshToken }).where(isConnection(userId, connectedAt));
 }
 
 // Disconnecting forgets the token and the listening snapshot.
@@ -41,19 +49,23 @@ export async function deleteSpotifyData(db: Db, userId: string) {
 // the meantime, the new connection has a different connectedAt and is left alone.
 // Returns whether anything was deleted.
 export async function deleteSpotifyConnectionIfCurrent(db: Db, userId: string, connectedAt: Date) {
-  const deleted = await db
-    .delete(schema.spotifyConnections)
-    .where(
-      and(
-        eq(schema.spotifyConnections.userId, userId),
-        // Postgres keeps microseconds; a JS Date only has milliseconds.
-        sql`date_trunc('milliseconds', ${schema.spotifyConnections.connectedAt}) = ${connectedAt.toISOString()}::timestamptz`,
-      ),
-    )
-    .returning({ userId: schema.spotifyConnections.userId });
-  if (!deleted.length) return false;
-  await db.delete(schema.musicTaste).where(eq(schema.musicTaste.userId, userId));
-  return true;
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(schema.spotifyConnections)
+      .where(isConnection(userId, connectedAt))
+      .returning({ userId: schema.spotifyConnections.userId });
+    if (!deleted.length) return false;
+    // The artists go too, unless a new connection has appeared meanwhile and owns them now.
+    await tx
+      .delete(schema.musicTaste)
+      .where(
+        and(
+          eq(schema.musicTaste.userId, userId),
+          sql`not exists (select 1 from ${schema.spotifyConnections} where ${schema.spotifyConnections.userId} = ${userId})`,
+        ),
+      );
+    return true;
+  });
 }
 
 export async function saveMusicTaste(db: Db, userId: string, artists: TasteArtist[]) {

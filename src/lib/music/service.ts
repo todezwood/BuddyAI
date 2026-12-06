@@ -39,7 +39,9 @@ export async function loadMusicTaste(db: Db, userId: string, { force = false } =
     if (!current || current.connectedAt.getTime() !== connection.connectedAt.getTime()) {
       return current ? loadMusicTaste(db, userId, { force }) : { status: "not_connected" };
     }
-    if (refreshToken !== connection.refreshToken) await updateSpotifyRefreshToken(db, userId, refreshToken);
+    if (refreshToken !== connection.refreshToken) {
+      await updateSpotifyRefreshToken(db, userId, connection.connectedAt, refreshToken);
+    }
     await saveMusicTaste(db, userId, artists);
     return { status: "ok", taste: { artists, fetchedAt: new Date() } };
   } catch (error) {
