@@ -1,22 +1,34 @@
 import "server-only";
 import type { BetaTool } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { z } from "zod";
+import type { PickerView } from "@/lib/chat/types";
 import type { Db } from "@/lib/db";
+import type { DraftPerson, DraftQuestion, DraftRequest } from "@/lib/db/schema";
 import { log, logError } from "@/lib/log";
 import { MAX_INVITES, type ExistingPlan, type NameMatch } from "./coordinator";
-import { checkMyEvenings, listMyPlans, respondToPlan, startPlan, type StartPlanResult } from "./index";
+import { loadPickerView, pickerView, type ChatSend, type Prepared } from "./drafts";
+import { checkMyEvenings, listMyPlans, prepareDraft, respondToPlan, sendPendingDraft, type StartPlanResult } from "./index";
 import { howItStarted } from "./store";
 
-// Buddy's plan tools for the Chat tab. Starting a plan hands it to the agent network: the
-// user's agent checks privately with each friend's own Buddy and only comes back (as a
-// suggestion in this chat) once a time works for everyone.
+// Buddy's plan tools for the Chat tab. A plan starts in two steps: make_plan_with_friends shows
+// the user a card with exactly who would be asked, and nothing is sent until they confirm it (a
+// tap on Send, or a yes that Buddy passes on with send_plan in a later round). Then the user's
+// agent checks privately with each friend's own Buddy and only comes back (as a suggestion in
+// this chat) once a time works for everyone.
 
 type User = { id: string; name: string; city: string };
-type Outcome = { content: string; isError?: boolean };
+type Outcome = { content: string; isError?: boolean; picker?: PickerView };
+
+// What a plan tool knows about the round it runs in.
+//   toolUseId: this call's id, so its card can be put back in place when the chat reloads
+//   historyLength: messages stored before this round (a draft made now can't be sent until later)
+//   generation: the chat's generation, so Start over makes older drafts unsendable
+//   userTexts: the user's own messages in this chat, newest first, for spotting friends they named
+export type ToolContext = { toolUseId: string; historyLength: number; generation: number; userTexts: string[] };
 
 const iso = z.iso.datetime({ offset: true });
 const PlanInput = z.object({
-  friends: z.array(z.string().trim().min(1).max(100)).max(MAX_INVITES).optional(),
+  friends: z.array(z.string().trim().min(1).max(100)).max(MAX_INVITES),
   event_id: z.string().trim().min(1).max(200).optional(),
   activity: z.string().trim().min(1).max(120).optional(),
   after: iso.optional(),
@@ -28,12 +40,13 @@ const PlanInput = z.object({
 const RespondInput = z.object({ plan_id: z.uuid(), proposal: z.number().int().min(1), decision: z.enum(["accept", "decline", "another_time"]) });
 const CalendarInput = z.object({ after: iso, before: iso, start_hour: z.number().int().min(6).max(23).optional() });
 const NoInput = z.object({});
+const SendInput = z.object({});
 
 export const PLAN_TOOLS: BetaTool[] = [
   {
     name: "make_plan_with_friends",
     description:
-      "Start a plan with friends on Buddy, or check whether a friend is free for something. Your agent asks each friend's own Buddy privately (their interests and calendars) and comes back in this chat only once a time works; friends hear nothing until then. Use event_id for a specific event from search results (fixed time), or activity for a flexible plan like dinner or drinks, with an optional after/before window (default: the next 7 days) and start_hour (default 19 = 7pm). Whenever the user names or means a particular friend, put them in friends; leave friends empty only when the user wants you to choose. If there's already a plan for the event with those friends, the result says so and gives its plan_id. Call it as soon as the user asks to make plans with friends.",
+      "Get a plan with friends ready to send, or check whether a friend is free for something. This shows the user a card with exactly who would be asked; nothing is sent until they confirm, by tapping Send on the card or by saying yes (then call send_plan). Once sent, your agent asks each friend's own Buddy privately (their interests and calendars) and comes back in this chat only once a time works; friends hear nothing until then. Use event_id for a specific event from search results (fixed time), or activity for a flexible plan like dinner or drinks, with an optional after/before window (default: the next 7 days) and start_hour (default 19 = 7pm). friends is required: list every friend the user named or meant in this conversation, even if they named them several messages ago or by nickname or misspelling; use [] only when the user wants you to choose. To change who's on a card (\"add Sam\", \"not Priya\"), call this again with the full new list: it replaces the card. If there's already a plan for the event with those friends, the result says so and gives its plan_id. Call it as soon as the user asks to make plans with friends.",
     strict: true,
     input_schema: {
       type: "object",
@@ -42,7 +55,7 @@ export const PLAN_TOOLS: BetaTool[] = [
           type: "array",
           items: { type: "string" },
           description:
-            "Who to invite (at most 6), named as get_friend_cards spells them (the full name is safest). Fill this whenever the user names or refers to a friend, even by nickname or misspelling, and even when a friend shares the user's own name. Empty only when the user wants you to choose.",
+            "Who to ask (at most 6), named as get_friend_cards spells them (the full name is safest). Every friend the user named or referred to, even by nickname or misspelling, and even when a friend shares the user's own name. [] only when the user wants you to choose.",
         },
         event_id: { type: "string", description: "An event id from earlier search results" },
         activity: { type: "string", description: 'For a flexible plan, e.g. "dinner", "drinks", "a hike"' },
@@ -58,8 +71,16 @@ export const PLAN_TOOLS: BetaTool[] = [
           description: "Only when the user explicitly says to go ahead even though their own calendar shows them busy or away then.",
         },
       },
+      required: ["friends"],
       additionalProperties: false,
     },
+  },
+  {
+    name: "send_plan",
+    description:
+      "Send the plan card you showed with make_plan_with_friends, exactly as it stands, to the friends on it. Only call this when the user clearly says yes to that card in a message after it was shown (\"yes\", \"send it\", \"go ahead\"). If they want changes, call make_plan_with_friends again instead. If they say no, don't call it, and don't suggest the same plan again unless they ask.",
+    strict: true,
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "get_my_plans",
@@ -106,6 +127,8 @@ const PLAN_TOOL_NAMES = new Set(PLAN_TOOLS.map((t) => t.name));
 export function planToolStatus(name: string): string {
   switch (name) {
     case "make_plan_with_friends":
+      return "Getting your plan ready…";
+    case "send_plan":
       return "Checking in with your friends' Buddies…";
     case "check_my_calendar":
       return "Looking at your calendar…";
@@ -223,57 +246,162 @@ export function describeStart(result: StartPlanResult): Outcome {
       };
     case "too_many_active":
       return { content: "The user already has 3 plans in progress. Suggest waiting for one to land first." };
+    case "draft_gone":
+      return { content: "That card was already sent, cancelled or replaced, so nothing new was sent. Check get_my_plans before saying where it stands." };
+    case "ready":
+      return { content: "Nothing was sent." };
   }
 }
 
+const FAILED =
+  "Getting the plan ready failed because of a temporary problem on Buddy's side; nothing was sent to anyone. Tell the user it didn't go through and to try again in a minute. Don't guess at a reason: it isn't about their friends, names or calendars.";
+
+function notStarted(user: User, result: StartPlanResult, named: number, request: DraftRequest): Outcome {
+  log("agents", "plan not started", {
+    user: user.id,
+    result: result.kind,
+    // Whether Buddy named friends at all, and how many: the first thing to check when a
+    // start goes wrong. Never the names themselves.
+    named,
+    reasons: result.kind === "nobody_fits" ? result.reasons.join(",") : result.kind === "no_times" ? result.reason : undefined,
+    existing: result.kind === "already_planned" ? result.plans.length : undefined,
+    askAgain: request.askAgain || undefined,
+    evenIfBusy: request.evenIfBusy || undefined,
+  });
+  return describeStart(result);
+}
+
+function personNote(p: DraftPerson) {
+  if (p.how === "close") return `${p.name} (they said "${p.asked}")`;
+  if (p.how === "mentioned") return `${p.name} (named by the user earlier in this chat)`;
+  if (p.how === "picked") return `${p.name} (your pick from their card)`;
+  return p.name;
+}
+
+// What Buddy is told about the card it just showed.
+export function describeDraft(prepared: Extract<Prepared, { kind: "draft" }>, named: number): string {
+  const { draft, friends, mentioned, skipped, alreadyPlanned, alsoWorking } = prepared;
+  const { people, questions, unknown, empty } = draft;
+  const lines = [`Showed the user a card for "${draft.title}". Nothing has been sent yet.`];
+  if (!named) {
+    lines.push(
+      mentioned
+        ? "You named nobody, so the card uses the friends the user named in this chat."
+        : empty
+          ? "You named nobody, and none of their friends' cards look like an obvious fit, so the card lists all their friends to pick from."
+          : "You named nobody, so the card has your picks from their friends' cards.",
+    );
+  }
+  if (people.length) lines.push(`On the card: ${people.map(personNote).join("; ")}.`);
+  if (questions.length) {
+    lines.push(`Still to choose: ${questions.map((q) => `"${q.asked}" could be ${q.options.map((o) => o.name).join(" or ")}`).join("; ")}. Ask which one they mean (they can also tap it on the card).`);
+  }
+  if (unknown.length) {
+    lines.push(
+      `Not friends on Buddy: ${unknown.join(", ")}. Their friends on Buddy are: ${[...new Set(friends.map((f) => f.name))].join(", ")}. Ask who they meant; if it's someone else, suggest adding them on the Friends page.`,
+    );
+  }
+  if (skipped.length) {
+    lines.push(
+      `${names(skipped)} ${skipped.length === 1 ? "was" : "were"} already asked about this event, so they're not on the card; if the user wants them asked anyway, call make_plan_with_friends again with them and ask_again: true. ${NO_GUESS}`,
+    );
+  }
+  if (alreadyPlanned.length) lines.push(`Some friends they named aren't on the card because there's already a plan for this event: ${existingNote(alreadyPlanned)}`);
+  if (alsoWorking) lines.push("Some friends they named aren't on the card because your Buddy is already working on this event with them in the background; don't name anyone for that.");
+  lines.push(
+    people.length && !questions.length
+      ? "Tell the user who's on it by full name and ask them to confirm: they can tap Send on the card or just say yes, and then you call send_plan. Don't say it was sent."
+      : "Ask the user who to invite: they can tap friends on the card, or tell you and you'll update it. Don't say anything was sent.",
+  );
+  return lines.join(" ");
+}
+
+async function preparePlan(db: Db, user: User, data: z.infer<typeof PlanInput>, ctx: ToolContext): Promise<Outcome> {
+  const request: DraftRequest = {
+    eventRef: data.event_id ?? null,
+    activity: data.activity ?? null,
+    after: data.after ?? null,
+    before: data.before ?? null,
+    startHour: data.start_hour ?? null,
+    askAgain: Boolean(data.ask_again && data.friends.length),
+    evenIfBusy: Boolean(data.even_if_busy),
+  };
+  const prepared = await prepareDraft({
+    organizerId: user.id,
+    named: data.friends,
+    request,
+    toolUseId: ctx.toolUseId,
+    historyLength: ctx.historyLength,
+    generation: ctx.generation,
+    userTexts: ctx.userTexts,
+  });
+  if (prepared.kind === "not_started") return notStarted(user, prepared.result, data.friends.length, request);
+  return { content: describeDraft(prepared, data.friends.length), picker: pickerView(prepared.draft, prepared.friends, new Date()) };
+}
+
+// What Buddy is told after send_plan.
+export function describeSend(sent: ChatSend, draft?: { questions: DraftQuestion[] }): Outcome {
+  switch (sent.kind) {
+    case "none":
+      return { content: "There's no plan card waiting to be sent, so nothing was sent. If the user wants a plan, call make_plan_with_friends first." };
+    case "too_soon":
+      return { content: "That card was only just shown, so nothing was sent. Wait for the user to answer it in their next message.", isError: true };
+    case "refused":
+      switch (sent.reason) {
+        case "expired":
+          return { content: "That card ran out of time, so nothing was sent. Offer to make it again." };
+        case "unresolved": {
+          const open = (sent.draft ?? draft)?.questions ?? [];
+          return {
+            content: `The card still has a name to settle (${open.map((q) => `"${q.asked}" could be ${q.options.map((o) => o.name).join(" or ")}`).join("; ")}), so nothing was sent. Ask which one they mean, then call make_plan_with_friends again with the full names.`,
+          };
+        }
+        case "no_one":
+          return { content: "Nobody is on the card yet, so nothing was sent. Ask who to invite, then call make_plan_with_friends with them." };
+        case "too_many_tries":
+          return { content: "That card has already been tried 3 times, so nothing was sent. Offer to make a fresh one." };
+        default:
+          return { content: "There's no plan card waiting to be sent, so nothing was sent." };
+      }
+    case "tried":
+      return describeStart(sent.result);
+  }
+}
+
+async function sendPlan(db: Db, user: User, ctx: ToolContext): Promise<Outcome> {
+  const sent = await sendPendingDraft({ organizerId: user.id, historyLength: ctx.historyLength, generation: ctx.generation });
+  if (sent.kind === "tried" && sent.result.kind !== "started") log("agents", "draft not sent", { user: user.id, draft: sent.draft.id, result: sent.result.kind });
+  const outcome = describeSend(sent);
+  return sent.kind === "tried" ? { ...outcome, picker: await loadPickerView(db, sent.draft, new Date()) } : outcome;
+}
+
 // Returns null for tools that aren't plan tools.
-export async function runPlanTool(_db: Db, user: User, name: string, input: unknown): Promise<Outcome | null> {
+export async function runPlanTool(_db: Db, user: User, name: string, input: unknown, ctx: ToolContext): Promise<Outcome | null> {
   if (!PLAN_TOOL_NAMES.has(name)) return null;
   switch (name) {
     case "make_plan_with_friends": {
       const parsed = PlanInput.safeParse(input);
       if (!parsed.success) return invalid(parsed.error);
-      const { friends, event_id, activity, after, before, start_hour, ask_again, even_if_busy } = parsed.data;
-      if (!event_id && !activity) return { content: "Give either event_id or activity.", isError: true };
-      const badRange = rangeProblem(after, before);
+      if (!parsed.data.event_id && !parsed.data.activity) return { content: "Give either event_id or activity.", isError: true };
+      const badRange = rangeProblem(parsed.data.after, parsed.data.before);
       if (badRange) return badRange;
-      let result: StartPlanResult;
       try {
-        result = await startPlan({
-          organizerId: user.id,
-          origin: "chat",
-          eventRef: event_id,
-          activity: activity ?? null,
-          friendNames: friends?.length ? friends : null,
-          windowStart: after ? new Date(after) : null,
-          windowEnd: before ? new Date(before) : null,
-          startHour: start_hour ?? null,
-          askAgain: Boolean(ask_again && friends?.length),
-          ignoreOrganizerCalendar: Boolean(even_if_busy),
-        });
+        return await preparePlan(_db, user, parsed.data, ctx);
       } catch (error) {
-        logError("agents", "plan start failed", error, { user: user.id, event: event_id, activity });
+        logError("agents", "plan draft failed", error, { user: user.id, event: parsed.data.event_id, activity: parsed.data.activity });
         // The model never sees the error, so it must not invent a cause for it.
-        return {
-          content:
-            "Starting the plan failed because of a temporary problem on Buddy's side; nothing was sent to anyone. Tell the user it didn't go through and to try again in a minute. Don't guess at a reason: it isn't about their friends, names or calendars.",
-          isError: true,
-        };
+        return { content: FAILED, isError: true };
       }
-      if (result.kind !== "started") {
-        log("agents", "plan not started", {
-          user: user.id,
-          result: result.kind,
-          // Whether Buddy named friends at all, and how many: the first thing to check when a
-          // start goes wrong. Never the names themselves.
-          named: friends?.length ?? 0,
-          reasons: result.kind === "nobody_fits" ? result.reasons.join(",") : result.kind === "no_times" ? result.reason : undefined,
-          existing: result.kind === "already_planned" ? result.plans.length : undefined,
-          askAgain: ask_again || undefined,
-          evenIfBusy: even_if_busy || undefined,
-        });
+    }
+    case "send_plan": {
+      const parsed = SendInput.safeParse(input);
+      if (!parsed.success) return invalid(parsed.error);
+      try {
+        return await sendPlan(_db, user, ctx);
+      } catch (error) {
+        logError("agents", "plan send failed", error, { user: user.id });
+        return { content: FAILED.replace("Getting the plan ready", "Sending the plan"), isError: true };
       }
-      return describeStart(result);
     }
     case "get_my_plans": {
       const parsed = NoInput.safeParse(input);

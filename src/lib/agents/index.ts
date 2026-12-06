@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
 import { checkAvailability, type SlotVerdict } from "./calendar";
 import { respondToPlan as respond, startPlan as start, type StartPlanInput } from "./coordinator";
+import { prepareDraft as prepare, sendDraft as send, sendPendingDraft as sendPending } from "./drafts";
 import { productionDeps } from "./deps-server";
 import { drain } from "./runner";
 import { generateCandidates } from "./slots";
@@ -34,6 +35,23 @@ export function kickAgents() {
 export async function startPlan(input: StartPlanInput) {
   const result = await start(db, agentDeps(), input);
   if (result.kind === "started") kickAgents();
+  return result;
+}
+
+// Plan cards: who a plan from chat would ask, sent only once the user confirms (see drafts.ts).
+export async function prepareDraft(input: Parameters<typeof prepare>[2]) {
+  return prepare(db, agentDeps(), input);
+}
+
+export async function sendDraft(input: Parameters<typeof send>[2]) {
+  const result = await send(db, agentDeps(), input);
+  if (result.kind === "tried" && result.result.kind === "started") kickAgents();
+  return result;
+}
+
+export async function sendPendingDraft(input: Parameters<typeof sendPending>[2]) {
+  const result = await sendPending(db, agentDeps(), input);
+  if (result.kind === "tried" && result.result.kind === "started") kickAgents();
   return result;
 }
 

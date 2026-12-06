@@ -639,7 +639,8 @@ describe("agent network: truthful starts", () => {
     const { runPlanTool } = await import("./chat-tools");
     const { db } = await network();
     const user = { id: "00000000-0000-0000-0000-000000000000", name: "Alex", city: "SF" };
-    const out = await runPlanTool(db, user, "make_plan_with_friends", { activity: "Dinner", friends: ["a", "b", "c", "d", "e", "f", "g"] });
+    const ctx = { toolUseId: "t1", historyLength: 0, generation: 0, userTexts: [] };
+    const out = await runPlanTool(db, user, "make_plan_with_friends", { activity: "Dinner", friends: ["a", "b", "c", "d", "e", "f", "g"] }, ctx);
     expect(out).toMatchObject({ isError: true });
   });
 
