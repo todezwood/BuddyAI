@@ -1,8 +1,8 @@
 import { findMissingSchema, runMigrations } from "../src/lib/db";
 
-// Runs before every `npm run start` (prestart) and from `npm run db:migrate`. Exits non-zero, so
-// the server never starts, when the database can't be migrated or still lacks a table or column
-// that schema.ts expects.
+// Runs from `npm run db:migrate` (and before `npm run dev:next`), never on production start: Replit
+// copies the development schema to production on publish. Exits non-zero when the database can't
+// be migrated or still lacks a table or column that schema.ts expects.
 async function main() {
   // In production the app must use the managed Postgres. Without DATABASE_URL it would quietly
   // open a local PGlite directory on the instance's disk, separate per instance.
