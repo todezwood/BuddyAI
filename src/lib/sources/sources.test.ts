@@ -380,7 +380,7 @@ describe("SOURCES_V2 flag", () => {
     expect(names).not.toContain("find_music_shows");
     expect(names).not.toContain("show_event_cards");
     const others = (list: { name: string }[]) =>
-      list.map((t) => t.name).filter((n) => !["search_luma_events", "find_music_shows", "show_event_cards", "find_listings", "show_listing_cards"].includes(n));
+      list.map((t) => t.name).filter((n) => !["search_luma_events", "find_music_shows", "show_event_cards", "find_listings", "show_listing_cards", "find_places"].includes(n));
     expect(others(chatTools())).toEqual(others(TOOLS));
   });
 

@@ -473,7 +473,8 @@ export const usageCounters = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["chat", "onboarding"] }).notNull(),
+    // "places" counts Google Maps searches (src/lib/places), which have a daily limit of their own.
+    kind: text("kind", { enum: ["chat", "onboarding", "places"] }).notNull(),
     day: date("day").notNull(),
     count: integer("count").notNull().default(0),
   },

@@ -211,6 +211,26 @@ SeatGeek's 45 days are pulled in three date slices of up to 500 events each, so 
 push later weeks out. In chat, a search by the user's Spotify artists also matches SeatGeek's
 concert lineups; the Calendar suggestions and the scout still use RA and Ticketmaster only.
 
+**Places** (`src/lib/places/`): restaurants, bars, cafes, parks and other spots with no date come
+from Google Maps through `find_places`, using Google's Maps Experience agent tools (Google's
+approved way to ground an AI model in Maps data). It's on when `SOURCES_V2=1` and the Secret
+`GOOGLE_MAPS_API_KEY` is set.
+
+- **Free key:** a Maps Demo Key (https://developers.google.com/maps/demo-key, personal Google
+  account) needs no billing account. Past its daily limit Google pauses calls until the next day
+  and never charges. Buddy stops first: 80 searches a day for everyone (the Secret
+  `GOOGLE_PLACES_DAILY_CAP` changes it) and 25 per person. When the limit is hit, Buddy says places
+  are resting until tomorrow.
+- **Google's terms, as built:**
+  - Every reply that uses places is followed by a "Sources · Google Maps" row: each place's title
+    as Google gives it, linked to its Maps page, plus directions.
+  - Before a chat round is saved, each Google result is cut down to place id, title and link.
+    Ratings, hours, addresses and coordinates are never stored; Buddy's own reply stays in the
+    chat, which the terms allow.
+  - Nothing from Google goes into the events table.
+- **Before a real launch:** move to a billed key with a quota cap, and confirm Anthropic's API
+  data retention meets Google's rule for the model (ask about zero data retention).
+
 ### Calendar (`/calendar`)
 
 A month grid plus the selected day's agenda, built per request from:

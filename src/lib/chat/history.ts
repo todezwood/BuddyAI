@@ -1,4 +1,5 @@
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
+import { sourcesByCall, sourcesForReply, type PlaceSource } from "@/lib/places/sources";
 import type { ChatItem, EventCard, PickerView } from "./types";
 
 // show_listing_cards is the same tool under its SOURCES_V2 name (src/lib/sources/chat-tool.ts).
@@ -66,8 +67,9 @@ export function userTexts(messages: BetaMessageParam[]): string[] {
 }
 
 // What the user sees of the stored conversation: their own messages, Buddy's text, the event
-// cards Buddy showed and its plan cards (pickers, keyed by the tool call that showed them).
-// Context system messages, tool results and thinking stay hidden.
+// cards Buddy showed, its plan cards (pickers, keyed by the tool call that showed them) and the
+// Google Maps sources at the end of a round that searched places, picked as the engine picked
+// them live. Context system messages, tool results and thinking stay hidden.
 export function visibleItems(
   messages: BetaMessageParam[],
   cards: Map<string, EventCard>,
@@ -75,6 +77,18 @@ export function visibleItems(
 ): ChatItem[] {
   const items: ChatItem[] = [];
   const shown = shownByCall(messages);
+  const placesByCall = sourcesByCall(messages);
+  let roundPlaces: PlaceSource[] = [];
+  let earlier: PlaceSource[] = [];
+  let roundText = "";
+  // A round ends where the user types again, or at the end of the history.
+  const endRound = () => {
+    const sources = sourcesForReply(roundPlaces, roundText, earlier);
+    if (sources.length) items.push({ kind: "places", places: sources });
+    earlier = [...earlier, ...roundPlaces];
+    roundPlaces = [];
+    roundText = "";
+  };
   const say = (kind: "user" | "buddy", text: string) => {
     if (!text.trim()) return;
     const last = items.at(-1);
@@ -85,11 +99,16 @@ export function visibleItems(
   for (const message of messages) {
     if (message.role === "system") continue;
     if (typeof message.content === "string") {
+      if (message.role === "user") endRound();
+      else roundText += `\n${message.content}`;
       say(message.role === "user" ? "user" : "buddy", message.content);
       continue;
     }
     for (const block of message.content) {
+      if (block.type === "text" && message.role === "user") endRound();
+      if (block.type === "text" && message.role === "assistant") roundText += `\n${block.text}`;
       if (block.type === "text") say(message.role === "user" ? "user" : "buddy", block.text);
+      if (message.role === "user" && block.type === "tool_result") roundPlaces.push(...(placesByCall.get(block.tool_use_id) ?? []));
       if (message.role === "assistant" && block.type === "tool_use" && CARDS_TOOLS.has(block.name)) {
         const picked = (shown.get(block.id) ?? []).flatMap((id) => cards.get(id) ?? []);
         if (picked.length) items.push({ kind: "cards", cards: picked });
@@ -100,5 +119,6 @@ export function visibleItems(
       }
     }
   }
+  endRound();
   return items;
 }
