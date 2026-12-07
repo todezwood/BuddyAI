@@ -11,7 +11,7 @@ import { refreshFeed } from "./ingest";
 import { normalizeLocalistEvent, type LocalistEvent } from "./localist";
 import { FeedNotConfigured, PULLERS, type Puller } from "./pull";
 import { rankEvents } from "./search";
-import { fetchSeatGeekEvents, normalizeSeatGeekEvent } from "./seatgeek";
+import { fetchSeatGeekEvents, normalizeSeatGeekEvent, performerImage } from "./seatgeek";
 import { FEED_SOURCES } from "./sources";
 import { cleanText, labelTags, parsePriceCents, safeUrl } from "./text";
 import { fetchTribeEvents, normalizeTribeEvent, type TribeEvent } from "./tribe";
@@ -262,11 +262,50 @@ describe("SeatGeek", () => {
       return jsonResponse({ events: [game], meta: { total: 1, per_page: 100 } });
     });
     const events = await fetchSeatGeekEvents({ clientId: "test-client-id-123456", area: { lat: 37.77, lon: -122.42, rangeMiles: 20 }, window: WINDOW, fetchImpl });
+    // One request per slice of the window; the same event seen twice is kept once.
     expect(events).toHaveLength(1);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
     const url = new URL(String(fetchImpl.mock.calls[0][0]));
     expect(url.searchParams.get("client_id")).toBe("test-client-id-123456");
     expect(url.searchParams.has("client_secret")).toBe(false);
+  });
+
+  it("covers the whole window, not just the first 300 events", async () => {
+    // A busy area: 250 events in every slice, more than the old single list held in all.
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      const from = new Date(`${url.searchParams.get("datetime_utc.gte")}Z`).getTime();
+      const page = Number(url.searchParams.get("page"));
+      const count = page < 3 ? 100 : 50;
+      const events = Array.from({ length: count }, (_, i) => {
+        const n = (page - 1) * 100 + i;
+        const start = new Date(from + 60_000 * (n + 1)).toISOString().slice(0, 19);
+        return { ...game, id: `${from}-${n}`, datetime_utc: start, datetime_local: start };
+      });
+      return jsonResponse({ events, meta: { total: 250, per_page: 100 } });
+    });
+    const events = await fetchSeatGeekEvents({ clientId: "test-client-id-123456", area: { lat: 37.77, lon: -122.42, rangeMiles: 20 }, window: WINDOW, fetchImpl });
+    expect(events).toHaveLength(750);
+    expect(fetchImpl).toHaveBeenCalledTimes(9);
+    const gtes = fetchImpl.mock.calls.map((c) => new URL(String(c[0])).searchParams.get("datetime_utc.gte"));
+    expect(new Set(gtes).size).toBe(3);
+    // The last slice's events made it in: the list now reaches past the first two weeks.
+    expect(events.at(-1)!.startAt > new Date(NOW.getTime() + 30 * 86_400_000).toISOString()).toBe(true);
+    expect(events.map((e) => e.startAt)).toEqual([...events.map((e) => e.startAt)].sort());
+  });
+
+  it("finds a picture under any performer's image or images", () => {
+    expect(performerImage([{ image: "https://img.example/a.jpg" }])).toBe("https://img.example/a.jpg");
+    expect(performerImage([{ image: null, images: { small: "https://img.example/s.jpg", huge: "https://img.example/h.jpg" } }])).toBe(
+      "https://img.example/h.jpg",
+    );
+    expect(performerImage([{ image: "//seatgeek.com/images/p.jpg" }])).toBe("https://seatgeek.com/images/p.jpg");
+    expect(performerImage([{ name: "No picture" }, { images: { custom: "https://img.example/c.jpg" } }])).toBe("https://img.example/c.jpg");
+    expect(performerImage([{ image: "javascript:alert(1)", images: {} }])).toBeNull();
+    expect(performerImage([])).toBeNull();
+    expect(normalizeSeatGeekEvent({ ...game, performers: [{ name: "Warriors", image: null, images: { huge: "https://img.example/h.jpg" } }] })!.coverUrl).toBe(
+      "https://img.example/h.jpg",
+    );
   });
 
   it("is off, not broken, without a client id", async () => {

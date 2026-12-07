@@ -207,6 +207,9 @@ Checked on 2026-12-06: each site's robots.txt allows Buddy's user agent on the e
 (SeatGeek is a keyed API Buddy signed up for instead). Buddy always identifies itself (`BuddyBot/0.1`) and never works around a site that blocks it.
 Fetches are https only, time out, and are size-capped. Rows are never deleted, because plans point
 at them. These Sources only answer chat searches; Buddy's suggestions to friends don't use them.
+SeatGeek's 45 days are pulled in three date slices of up to 500 events each, so a busy week can't
+push later weeks out. In chat, a search by the user's Spotify artists also matches SeatGeek's
+concert lineups; the Calendar suggestions and the scout still use RA and Ticketmaster only.
 
 ### Calendar (`/calendar`)
 

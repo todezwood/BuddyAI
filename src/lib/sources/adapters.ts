@@ -3,13 +3,17 @@ import type { Db } from "@/lib/db";
 import { formatWhen } from "@/app/_components/format";
 import { MUSIC_WINDOW_DAYS, refreshCityMusicEvents, type SourceOutcome } from "@/lib/events/ingest";
 import { normalizeLumaSearchEvent } from "@/lib/events/luma";
-import { getUpcomingMusicEvents, upsertEvents } from "@/lib/events/store";
+import { getUpcomingEvents, getUpcomingMusicEvents, upsertEvents } from "@/lib/events/store";
 import type { MusicEvent, NormalizedEvent } from "@/lib/events/types";
 import { LumaNotConnected, searchLumaEvents } from "@/lib/luma/mcp";
 import { LumaReconnectNeeded } from "@/lib/luma/oauth";
+import { matchArtistEvents, type ArtistEventMatch } from "@/lib/music/match";
 import { findArtistEvents, loadMusicTaste } from "@/lib/music/service";
+import type { TasteArtist } from "@/lib/music/taste";
 import type { ChatUser } from "@/lib/chat/context";
-import { FEED_ADAPTERS } from "./feeds/adapter";
+import { FEED_ADAPTERS, INLINE_REFRESH_MS, refreshWithin } from "./feeds/adapter";
+import { FEED_WINDOW_DAYS, refreshFeed } from "./feeds/ingest";
+import { feedConfigured } from "./feeds/pull";
 import { coversCity, getSource } from "./registry";
 import type { AdapterResult, CategoryCoverage, FindQuery, ListingSummary, SourceReport } from "./types";
 
@@ -160,7 +164,11 @@ async function artistEvents(db: Db, user: ChatUser, query: FindQuery): Promise<A
   }
   if (!taste.taste.artists.length) return spotify("ready", "The user's Spotify has no top or followed artists yet.");
 
-  const { matches, sources } = await findArtistEvents(db, user.id, user.city);
+  const [{ matches: musicMatches, sources }, seatgeek] = await Promise.all([
+    findArtistEvents(db, user.id, user.city),
+    seatGeekArtistEvents(db, user, taste.taste.artists),
+  ]);
+  const matches = seatgeek.matches.length ? mergeMatches(musicMatches, seatgeek.matches) : musicMatches;
   // findArtistEvents looks 45 days ahead; keep only what's inside the dates asked for, before
   // the cap, so later matches can't crowd out ones in the window.
   const from = query.after ? new Date(query.after).getTime() : -Infinity;
@@ -173,8 +181,37 @@ async function artistEvents(db: Db, user: ChatUser, query: FindQuery): Promise<A
       })
       .slice(0, PER_SOURCE)
       .map(({ event, matchedArtists }) => summarize(event, { artists: matchedArtists.map((a) => a.name) })),
-    reports: [{ source: "spotify", status: "ready" }, ...outcomeReports(sources, user.city)],
+    reports: [{ source: "spotify", status: "ready" }, ...outcomeReports(sources, user.city), ...seatgeek.reports],
   };
+}
+
+// SeatGeek's concerts, matched against the same Spotify artists. Only here, in find_listings:
+// the scout and the old find_music_shows tool still read RA and Ticketmaster alone.
+async function seatGeekArtistEvents(db: Db, user: ChatUser, artists: TasteArtist[]): Promise<{ matches: ArtistEventMatch[]; reports: SourceReport[] }> {
+  const source = getSource("seatgeek");
+  if (!source || !coversCity(source, user.city) || !feedConfigured("seatgeek")) return { matches: [], reports: [] };
+  const now = new Date();
+  const outcome = await refreshWithin(refreshFeed(db, "seatgeek", { now }), INLINE_REFRESH_MS);
+  const rows = await getUpcomingEvents(db, ["seatgeek"], now, new Date(now.getTime() + FEED_WINDOW_DAYS * DAY), 5_000);
+  // Concerts only: a sports team or a play never matches an artist by accident.
+  const concerts = rows.filter((e) => e.tags.includes("music") || e.tags.includes("concert"));
+  const matches = matchArtistEvents(artists, concerts);
+  const failed = outcome !== "slow" && outcome.status === "error";
+  const report: SourceReport =
+    failed && !matches.length
+      ? { source: "seatgeek", status: "error", note: "Couldn't reach it just now." }
+      : { source: "seatgeek", status: matches.length ? "ready" : "no_results" };
+  return { matches, reports: [report] };
+}
+
+// Best match first. The same show listed by Ticketmaster and SeatGeek (same start, an artist in
+// common) is kept once, from the earlier list.
+function mergeMatches(first: ArtistEventMatch[], second: ArtistEventMatch[]) {
+  const ids = (m: ArtistEventMatch) => m.matchedArtists.map((a) => a.spotifyId);
+  const extra = second.filter(
+    (m) => !first.some((f) => f.event.startAt === m.event.startAt && ids(f).some((id) => ids(m).includes(id))),
+  );
+  return [...first, ...extra].sort((a, b) => b.score - a.score || a.event.startAt.localeCompare(b.event.startAt));
 }
 
 export const DISCOVERY_ADAPTERS: DiscoveryAdapter[] = [lumaAdapter, musicAdapter, ...FEED_ADAPTERS];

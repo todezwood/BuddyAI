@@ -166,6 +166,70 @@ describe("find_listings parity with the original tools", () => {
   });
 });
 
+describe("find_listings by my artists, with SeatGeek", () => {
+  const charlotte = { spotifyId: "sp-charlotte", name: "Charlotte de Witte", imageUrl: null, genres: [], weight: 1, sources: [] };
+  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+  const seatgeekRow = (id: string, overrides: Partial<MusicEvent>): MusicEvent => ({
+    ...raShow,
+    source: "seatgeek",
+    externalId: `seatgeek:${id}`,
+    url: `https://seatgeek.com/e/${id}`,
+    title: `SeatGeek ${id}`,
+    tags: ["concert", "music"],
+    ...overrides,
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("adds SeatGeek concerts by the user's artists, and never a game or play", async () => {
+    vi.stubEnv("SEATGEEK_CLIENT_ID", "test-client-id-123456");
+    const { db, user } = await setup();
+    music.taste.mockResolvedValue({ status: "ok", taste: { artists: [charlotte] } });
+    music.artistEvents.mockResolvedValue({ matches: [], sources: [{ source: "resident_advisor", status: "cached" }] });
+    feedPull.mockResolvedValue([
+      seatgeekRow("1", { startAt: inDays(20), lineup: ["Charlotte de Witte"] }),
+      seatgeekRow("2", { startAt: inDays(5), lineup: ["Charlotte de Witte"], tags: ["sports", "nba"] }),
+      seatgeekRow("3", { startAt: inDays(6), lineup: ["Someone Else"] }),
+    ]);
+
+    const found = parsed((await runTool(db, user, "find_listings", { by_my_artists: true })).content);
+    expect(found.listings.map((l: { id: string }) => l.id)).toEqual(["seatgeek:1"]);
+    expect(found.listings[0]).toMatchObject({ source: "SeatGeek", artists: ["Charlotte de Witte"] });
+    expect(found.sources).toContainEqual(expect.objectContaining({ source: "SeatGeek", status: "ready" }));
+  });
+
+  it("keeps one copy of a show Ticketmaster and SeatGeek both list", async () => {
+    vi.stubEnv("SEATGEEK_CLIENT_ID", "test-client-id-123456");
+    const { db, user } = await setup();
+    const start = inDays(10);
+    const tm: MusicEvent = { ...raShow, source: "ticketmaster", externalId: "tm:1", startAt: start };
+    music.taste.mockResolvedValue({ status: "ok", taste: { artists: [charlotte] } });
+    music.artistEvents.mockResolvedValue({
+      matches: [{ event: tm, matchedArtists: [charlotte], score: 1 }],
+      sources: [{ source: "ticketmaster", status: "cached" }],
+    });
+    feedPull.mockResolvedValue([seatgeekRow("9", { startAt: start, lineup: ["Charlotte de Witte"] })]);
+
+    const found = parsed((await runTool(db, user, "find_listings", { by_my_artists: true })).content);
+    expect(found.listings.map((l: { id: string }) => l.id)).toEqual(["tm:1"]);
+  });
+
+  it("leaves artist results as they were without a SeatGeek key", async () => {
+    vi.stubEnv("SEATGEEK_CLIENT_ID", "");
+    const { db, user } = await setup();
+    music.taste.mockResolvedValue({ status: "ok", taste: { artists: [charlotte] } });
+    music.artistEvents.mockResolvedValue({
+      matches: [{ event: raShow, matchedArtists: [charlotte], score: 1 }],
+      sources: [{ source: "resident_advisor", status: "cached" }],
+    });
+    const found = parsed((await runTool(db, user, "find_listings", { by_my_artists: true })).content);
+    expect(found.listings.map((l: { id: string }) => l.id)).toEqual(["ra:999"]);
+    expect(feedPull).not.toHaveBeenCalled();
+  });
+});
+
 describe("findListings", () => {
   it("searches cached RA events by keyword alongside Luma", async () => {
     const { db, user } = await setup();
