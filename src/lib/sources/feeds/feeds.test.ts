@@ -404,6 +404,10 @@ describe("searching feed Sources", () => {
     expect((await feedAdapter(source("alamo_new_mission")).run({ query: "film" }, { db, user, now: afternoon })).listings.map((l) => l.id)).toEqual([
       "alamo_new_mission:b",
     ]);
+    // A cutoff earlier than the listing's 10am start leaves it out.
+    expect(
+      (await feedAdapter(source("fort_mason")).run({ query: "art", before: "2026-12-07T08:00:00-08:00" }, { db, user, now: afternoon })).listings,
+    ).toEqual([]);
     const nextDay = new Date("2026-12-08T16:00:00.000Z"); // 8am Pacific, still inside the refresh window
     expect((await feedAdapter(source("fort_mason")).run({ query: "art" }, { db, user, now: nextDay })).listings).toEqual([]);
   });

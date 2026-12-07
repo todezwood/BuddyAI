@@ -54,7 +54,11 @@ export function feedAdapter(source: SourceDefinition & { id: FeedSourceId }, { i
       // plus today's all-day listings: stored at 10am, they stay findable for the rest of the day.
       const upcoming = await getUpcomingEvents(db, [source.id], from, to, MAX_CANDIDATES);
       const earlierToday = (await getUpcomingEvents(db, [source.id], new Date(from.getTime() - DAY), from, MAX_CANDIDATES)).filter(
-        (e) => e.tags.includes(ALL_DAY_TAG) && e.startAt < from.toISOString() && dayKey(e.startAt, e.timezone) >= dayKey(from.toISOString(), e.timezone),
+        (e) =>
+          e.tags.includes(ALL_DAY_TAG) &&
+          e.startAt < from.toISOString() &&
+          e.startAt <= to.toISOString() &&
+          dayKey(e.startAt, e.timezone) >= dayKey(from.toISOString(), e.timezone),
       );
       const rows = [...earlierToday, ...upcoming];
       const listings = rankEvents(rows, query.query).slice(0, PER_SOURCE);
