@@ -6,7 +6,7 @@ export type SpotifyArtist = {
   genres?: string[];
 };
 
-export type TasteSource = "short_term" | "medium_term" | "long_term" | "followed";
+export type SpotifyList = "short_term" | "medium_term" | "long_term" | "followed";
 
 export type TasteArtist = {
   spotifyId: string;
@@ -15,10 +15,10 @@ export type TasteArtist = {
   genres: string[];
   // Higher = listens more / more recently. Sum over the lists the artist appears in.
   weight: number;
-  sources: TasteSource[];
+  sources: SpotifyList[];
 };
 
-const SOURCE_WEIGHT: Record<TasteSource, number> = {
+const SOURCE_WEIGHT: Record<SpotifyList, number> = {
   short_term: 1, // ~4 weeks
   medium_term: 0.8, // ~6 months
   long_term: 0.6, // ~1 year
@@ -26,7 +26,7 @@ const SOURCE_WEIGHT: Record<TasteSource, number> = {
 };
 
 // Merge ranked top-artist lists and followed artists into one weighted, de-duplicated list.
-export function mergeTaste(lists: { source: TasteSource; artists: SpotifyArtist[] }[]): TasteArtist[] {
+export function mergeTaste(lists: { source: SpotifyList; artists: SpotifyArtist[] }[]): TasteArtist[] {
   const byId = new Map<string, TasteArtist>();
   for (const { source, artists } of lists) {
     artists.forEach((artist, rank) => {

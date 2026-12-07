@@ -41,7 +41,7 @@ export const FullProfileSchema = z.object({
       category: Category,
       likes: z.array(z.string()).describe("Genres, styles or kinds of events"),
       specifics: z.array(z.string()).describe("Named artists, venues, dishes, designers, teams"),
-      enthusiasm: Level,
+      level: Level.describe("How much they care about this interest"),
     }),
   ),
   travelWishlist: z.array(z.string()),

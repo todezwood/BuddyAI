@@ -57,6 +57,9 @@ export const friendCards = pgTable("friend_cards", {
 });
 
 // Stored once per pair with userA < userB so a friendship has a single row.
+// Friendships between two people on Buddy. The table keeps its original name, "connections", but
+// code and copy call these friendships: a "connection" is a user's sign-in to a Source (Luma,
+// Spotify; see luma_connections and spotify_connections).
 export const connections = pgTable(
   "connections",
   {

@@ -35,7 +35,7 @@ describe.skipIf(!process.env.LIVE_AGENTS)("live agent decisions", () => {
     const screen = ScreenSchema.parse(
       await claudeDecider.screen({
         userName: "Jordan",
-        profile: profile({ interests: [{ category: "food", likes: ["ramen"], specifics: [], enthusiasm: "high" }] }),
+        profile: profile({ interests: [{ category: "food", likes: ["ramen"], specifics: [], level: "high" }] }),
         plan,
         organizerName: "Alex",
         organizerCard: card(),

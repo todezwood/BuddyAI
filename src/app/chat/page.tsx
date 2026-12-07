@@ -8,7 +8,7 @@ import { getChatHistory } from "@/lib/chat/store";
 import { db } from "@/lib/db";
 import { getEventCards } from "@/lib/events/store";
 import { getFriendCards } from "@/lib/friends/store";
-import { findShowsForUser } from "@/lib/music/service";
+import { findArtistEvents } from "@/lib/music/service";
 import { getSpotifyConnection } from "@/lib/music/store";
 import { getOnboardingStage } from "@/lib/profile/store";
 import { voiceConfigured } from "@/lib/voice/deepgram";
@@ -57,7 +57,7 @@ async function Conversation() {
       <Bubble first>Hey {firstName}! I&apos;m keeping an eye out for things you&apos;d love in {user.city}.</Bubble>
       {spotify ? (
         <Suspense fallback={<Bubble muted>Checking who&apos;s playing near you…</Bubble>}>
-          <ShowPitches userId={user.id} city={user.city} />
+          <ArtistPitches userId={user.id} city={user.city} />
         </Suspense>
       ) : (
         <Bubble>
@@ -73,8 +73,8 @@ async function Conversation() {
   );
 }
 
-async function ShowPitches({ userId, city }: { userId: string; city: string }) {
-  const { matches } = await findShowsForUser(db, userId, city);
+async function ArtistPitches({ userId, city }: { userId: string; city: string }) {
+  const { matches } = await findArtistEvents(db, userId, city);
   if (!matches.length) {
     return <Bubble>None of your Spotify artists are playing {city} in the next few weeks. I&apos;ll keep checking daily.</Bubble>;
   }
@@ -84,7 +84,7 @@ async function ShowPitches({ userId, city }: { userId: string; city: string }) {
       <Bubble>
         {matches.length === 1
           ? "One of your artists is playing nearby:"
-          : `${matches.length} shows coming up by artists you listen to. Here are the best ones:`}
+          : `${matches.length} events coming up by artists you listen to. Here are the best ones:`}
       </Bubble>
       {top.map(({ event, matchedArtists }) => (
         <Bubble key={event.externalId}>

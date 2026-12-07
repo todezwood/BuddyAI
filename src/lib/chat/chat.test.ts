@@ -25,7 +25,7 @@ function profile(overrides: Partial<FullProfile["basics"]> = {}, notes: string |
       availabilityNotes: null,
       ...overrides,
     },
-    interests: [{ category: "music", likes: ["techno"], specifics: ["Charlotte de Witte"], enthusiasm: "high" }],
+    interests: [{ category: "music", likes: ["techno"], specifics: ["Charlotte de Witte"], level: "high" }],
     travelWishlist: [],
     dietary: [],
     dislikes: [],

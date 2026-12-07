@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb, schema } from "@/lib/db";
-import { cardLimitProblem, FRIEND_CARD_LIMITS, FriendCardSchema, type FriendCard, type FullProfile } from "./schemas";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { cardLimitProblem, FRIEND_CARD_LIMITS, FriendCardSchema, FullProfileSchema, type FriendCard, type FullProfile } from "./schemas";
 import {
   appendTurns,
   approveCard,
   getConversation,
+  getFullProfile,
   getOnboardingStage,
   getOwnCard,
   saveDraftCard,
@@ -30,7 +32,7 @@ const profile: FullProfile = {
     weekends: true,
     availabilityNotes: null,
   },
-  interests: [{ category: "music", likes: ["EDM"], specifics: ["Fred again.."], enthusiasm: "high" }],
+  interests: [{ category: "music", likes: ["EDM"], specifics: ["Fred again.."], level: "high" }],
   travelWishlist: ["Japan"],
   dietary: ["vegetarian"],
   dislikes: ["sports games"],
@@ -108,6 +110,25 @@ describe("onboarding store", () => {
     await saveFullProfile(db, userId, profile);
     const [user] = await db.select().from(schema.users).where(eq(schema.users.id, userId));
     expect(user.city).toBe("Oakland, CA");
+  });
+
+  it("reads a profile saved before the rename, mapping enthusiasm to level", async () => {
+    const { db, userId } = await setup();
+    const { interests, ...rest } = profile;
+    const old = { ...rest, interests: interests.map(({ level, ...i }) => ({ ...i, enthusiasm: level })) };
+    await db.insert(schema.fullProfiles).values({ userId, profile: old as unknown as FullProfile });
+    const read = await getFullProfile(db, userId);
+    expect(read?.interests).toEqual([{ category: "music", likes: ["EDM"], specifics: ["Fred again.."], level: "high" }]);
+  });
+
+  it("keeps level on profiles saved after the rename", async () => {
+    const { db, userId } = await setup();
+    await saveFullProfile(db, userId, profile);
+    expect((await getFullProfile(db, userId))?.interests[0].level).toBe("high");
+  });
+
+  it("still builds the onboarding structured-output format", () => {
+    expect(() => betaZodOutputFormat(FullProfileSchema)).not.toThrow();
   });
 
   it("puts a regenerated card back into review", async () => {

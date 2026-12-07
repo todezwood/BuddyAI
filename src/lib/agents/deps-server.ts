@@ -7,7 +7,7 @@ import { upsertEvents } from "@/lib/events/store";
 import { logError } from "@/lib/log";
 import { getLumaConnection } from "@/lib/luma/store";
 import { searchLumaEvents } from "@/lib/luma/mcp";
-import { findShowsForUser } from "@/lib/music/service";
+import { findArtistEvents } from "@/lib/music/service";
 import { getSpotifyConnection } from "@/lib/music/store";
 import { getFullProfile } from "@/lib/profile/store";
 import type { NormalizedEvent } from "@/lib/events/types";
@@ -43,7 +43,7 @@ async function findScoutEvents(db: Db, userId: string): Promise<ScoutEvent[]> {
 
   if (await getSpotifyConnection(db, userId)) {
     try {
-      const { matches } = await findShowsForUser(db, userId, user.city);
+      const { matches } = await findArtistEvents(db, userId, user.city);
       // This week's, not sold out, before taking the top eight.
       found.push(...matches.map((m) => m.event).filter((e) => isScoutable(e, now)).slice(0, 8));
     } catch (error) {
@@ -54,7 +54,7 @@ async function findScoutEvents(db: Db, userId: string): Promise<ScoutEvent[]> {
   if (await getLumaConnection(db, userId)) {
     const profile = await getFullProfile(db, userId);
     const queries = (profile?.interests ?? [])
-      .filter((i) => i.enthusiasm !== "low")
+      .filter((i) => i.level !== "low")
       .flatMap((i) => i.likes.slice(0, 1))
       .slice(0, 3);
     for (const query of queries) {

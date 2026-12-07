@@ -30,7 +30,7 @@ export class RaBlockedError extends Error {
   }
 }
 
-export type RaListing = {
+export type RaEvent = {
   listingDate: string;
   event: {
     id: string;
@@ -82,7 +82,7 @@ async function raQuery<T>(query: string, variables: Record<string, unknown>, fet
 
 const PAGE_SIZE = 50;
 
-export async function fetchRaListings({
+export async function fetchRaEvents({
   areaId,
   from,
   to,
@@ -96,10 +96,10 @@ export async function fetchRaListings({
   maxPages?: number;
   pauseMs?: number;
   fetchImpl?: FetchLike;
-}): Promise<RaListing[]> {
-  const byId = new Map<string, RaListing>();
+}): Promise<RaEvent[]> {
+  const byId = new Map<string, RaEvent>();
   for (let page = 1; page <= maxPages; page++) {
-    const data = await raQuery<{ eventListings: { data: RaListing[]; totalResults: number } }>(
+    const data = await raQuery<{ eventListings: { data: RaEvent[]; totalResults: number } }>(
       LISTINGS_QUERY,
       {
         filters: { areas: { eq: areaId }, listingDate: { gte: from.toISOString(), lte: to.toISOString() } },
@@ -126,8 +126,8 @@ export function parseCostCents(cost: string | null | undefined): number | null {
   return first ? Math.round(Number(first[0]) * 100) : null;
 }
 
-export function normalizeRaListing(
-  listing: RaListing,
+export function normalizeRaEvent(
+  listing: RaEvent,
   timeZone = "America/Los_Angeles",
 ): MusicEvent {
   const e = listing.event;

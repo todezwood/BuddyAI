@@ -11,7 +11,7 @@ import { loadMusicTaste } from "@/lib/music/service";
 import type { TasteArtist } from "@/lib/music/taste";
 import { getOwnCard } from "@/lib/profile/store";
 import { AppShell, Loading } from "../_components/app-shell";
-import { AppRow, Notice } from "../_components/ui";
+import { SourceRow, Notice } from "../_components/ui";
 import { disconnectLuma, disconnectSpotify, refreshSpotify } from "./actions";
 import { BuddyAvatar } from "../_components/buddy-avatar";
 import { logError } from "@/lib/log";
@@ -22,7 +22,7 @@ type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 // here when a signed-in person reconnected Calendar and it didn't work.
 const NOTICES: Record<"spotify" | "luma" | "google", Record<string, string>> = {
   spotify: {
-    connected: "Spotify is connected. Your Buddy will suggest shows by your artists on your Calendar.",
+    connected: "Spotify is connected. Your Buddy will suggest events by your artists on your Calendar.",
     denied: "Spotify wasn't connected. You can try again any time.",
     invalid_state: "That Spotify sign-in expired. Please try again.",
     not_allowlisted:
@@ -129,14 +129,16 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
       </Link>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Connected apps</h2>
+        <div>
+          <h2 className="text-lg font-semibold">Sources</h2>
+          <p className="text-sm text-ink-muted">Where Buddy looks for things to do, and what it learns from.</p>
+        </div>
         <ul className={listBox}>
           <GoogleCalendarRow user={user} />
-          <GmailRow user={user} />
-          <Suspense fallback={<AppRow name="Spotify" detail="Checking…" status="info" />}>
+          <Suspense fallback={<SourceRow name="Spotify" detail="Checking…" status="info" />}>
             <SpotifyRow userId={user.id} />
           </Suspense>
-          <AppRow
+          <SourceRow
             name="Luma"
             detail="Ask Buddy in Chat and it searches public Luma events for you. Events you register for usually reach your Calendar through Luma&apos;s Google Calendar invite."
             status={lumaExpired ? "reconnect" : luma ? "connected" : "off"}
@@ -157,13 +159,21 @@ async function Profile({ searchParams }: { searchParams: SearchParams }) {
                 Connect
               </a>
             )}
-          </AppRow>
+          </SourceRow>
         </ul>
       </section>
 
       <Suspense fallback={null}>
-        <ShowSources city={user.city} />
+        <ArtistEventSources city={user.city} />
       </Suspense>
+
+      {/* Gmail isn't a Source: it sends invites and finds nothing. */}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Account</h2>
+        <ul className={listBox}>
+          <GmailRow user={user} />
+        </ul>
+      </section>
 
       <form action="/api/auth/logout" method="post">
         <button className="text-sm text-ink-muted underline underline-offset-2">Sign out</button>
@@ -177,7 +187,7 @@ const listBox =
 
 function GoogleCalendarRow({ user }: { user: CurrentUser }) {
   return (
-    <AppRow
+    <SourceRow
       name="Google Calendar"
       detail="Your events appear on your Buddy calendar. Agents only ever see when you're busy, and add plans you agree to."
       status={user.calendarConnected ? "connected" : "off"}
@@ -191,13 +201,13 @@ function GoogleCalendarRow({ user }: { user: CurrentUser }) {
           Reconnect
         </a>
       )}
-    </AppRow>
+    </SourceRow>
   );
 }
 
 function GmailRow({ user }: { user: CurrentUser }) {
   return (
-    <AppRow
+    <SourceRow
       name="Gmail"
       detail="Emails invites to friends who aren't on Buddy yet"
       status={user.gmailSendEnabled ? "connected" : "off"}
@@ -217,48 +227,48 @@ async function SpotifyRow({ userId }: { userId: string }) {
 
   if (state === "error") {
     return (
-      <AppRow name="Spotify" detail="Couldn't reach Spotify just now." status="connected">
+      <SourceRow name="Spotify" detail="Couldn't reach Spotify just now." status="connected">
         <div className="flex items-center gap-3 text-sm">
           <form action={refreshSpotify}>
             <button className="text-accent-deep underline underline-offset-2">Try again</button>
           </form>
           <SpotifyDisconnect />
         </div>
-      </AppRow>
+      </SourceRow>
     );
   }
 
   if (state.status === "not_connected" || state.status === "reconnect") {
     return (
-      <AppRow
+      <SourceRow
         name="Spotify"
         detail={
           state.status === "reconnect"
-            ? "Spotify access expired or was revoked. Connect again to keep finding shows."
-            : "Find shows by the artists you listen to. Buddy reads your top and followed artists only."
+            ? "Spotify access expired or was revoked. Connect again to keep finding events by your artists."
+            : "Find events by the artists you listen to. Buddy reads your top and followed artists only."
         }
         status={state.status === "reconnect" ? "reconnect" : "off"}
       >
         <a href="/api/auth/spotify" className="text-sm text-accent-deep underline underline-offset-2">
           Connect
         </a>
-      </AppRow>
+      </SourceRow>
     );
   }
 
   if (state.status === "not_allowlisted") {
     return (
-      <AppRow name="Spotify" detail={NOTICES.spotify.not_allowlisted} status="reconnect">
+      <SourceRow name="Spotify" detail={NOTICES.spotify.not_allowlisted} status="reconnect">
         <SpotifyDisconnect />
-      </AppRow>
+      </SourceRow>
     );
   }
 
   const { artists } = state.taste;
   return (
-    <AppRow
+    <SourceRow
       name="Spotify"
-      detail={`Top and followed artists · ${artists.length} artists. Shows by them appear on your Calendar as suggestions.`}
+      detail={`Top and followed artists · ${artists.length} artists. Their events appear on your Calendar as suggestions.`}
       status="connected"
       extra={<TopArtists artists={artists} />}
     >
@@ -268,7 +278,7 @@ async function SpotifyRow({ userId }: { userId: string }) {
         </form>
         <SpotifyDisconnect />
       </div>
-    </AppRow>
+    </SourceRow>
   );
 }
 
@@ -316,11 +326,11 @@ function TopArtists({ artists }: { artists: TasteArtist[] }) {
 function sourceDetail(s: SourceStatus, city: string): string {
   switch (s.state) {
     case "ok":
-      return `${s.eventCount ?? 0} shows in ${city} as of ${s.fetchedAt?.toLocaleDateString("en-US", { timeZone: DEFAULT_TZ, month: "short", day: "numeric" })}`;
+      return `${s.eventCount ?? 0} events in ${city} as of ${s.fetchedAt?.toLocaleDateString("en-US", { timeZone: DEFAULT_TZ, month: "short", day: "numeric" })}`;
     case "never":
       return "Checked the first time you open your Calendar with Spotify connected";
     case "blocked":
-      return "Not answering Buddy right now, so its shows may be out of date";
+      return "Not answering Buddy right now, so its events may be out of date";
     case "error":
       return "Couldn't be reached last time; Buddy retries within the hour";
     case "not_configured":
@@ -330,19 +340,19 @@ function sourceDetail(s: SourceStatus, city: string): string {
   }
 }
 
-async function ShowSources({ city }: { city: string }) {
+async function ArtistEventSources({ city }: { city: string }) {
   const sources = await getMusicSourceStatus(db, city);
   return (
     <section className="flex flex-col gap-3">
       <div>
-        <h2 className="text-lg font-semibold">Show sources</h2>
+        <h2 className="text-lg font-semibold">Where Buddy looks for music</h2>
         <p className="text-sm text-ink-muted">
-          Where Buddy looks for shows by your Spotify artists. Nothing to connect.
+          Buddy checks these for events by your Spotify artists. Nothing to connect.
         </p>
       </div>
       <ul className={listBox}>
         {sources.map((s) => (
-          <AppRow key={s.source} name={SOURCE_NAMES[s.source]} detail={sourceDetail(s, city)} status="info" />
+          <SourceRow key={s.source} name={SOURCE_NAMES[s.source] ?? s.source} detail={sourceDetail(s, city)} status="info" />
         ))}
       </ul>
     </section>

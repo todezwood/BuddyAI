@@ -1,5 +1,5 @@
 import type { Db } from "@/lib/db";
-import { fetchRaListings, normalizeRaListing, raAreaForCity, RaBlockedError } from "./ra";
+import { fetchRaEvents, normalizeRaEvent, raAreaForCity, RaBlockedError } from "./ra";
 import { fetchTicketmasterMusic, normalizeTicketmasterEvent, tmAreaForCity } from "./ticketmaster";
 import { lastSourceFetch, recordSourceFetch, upsertMusicEvents } from "./store";
 import type { MusicEvent } from "./types";
@@ -27,8 +27,8 @@ export const liveFetchers: MusicFetchers = {
   async resident_advisor(city, from, to) {
     const area = raAreaForCity(city);
     if (!area) return null;
-    const listings = await fetchRaListings({ areaId: area.id, from, to, maxPages: 8 });
-    return listings.map((l) => normalizeRaListing(l, area.timeZone));
+    const listings = await fetchRaEvents({ areaId: area.id, from, to, maxPages: 8 });
+    return listings.map((l) => normalizeRaEvent(l, area.timeZone));
   },
   async ticketmaster(city, from, to) {
     const apiKey = process.env.TICKETMASTER_API_KEY;

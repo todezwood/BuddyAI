@@ -3,14 +3,14 @@ import fixture from "../../../data/fixtures/ra-sf.json";
 import {
   BUDDY_USER_AGENT,
   RaBlockedError,
-  fetchRaListings,
-  normalizeRaListing,
+  fetchRaEvents,
+  normalizeRaEvent,
   parseCostCents,
   raAreaForCity,
-  type RaListing,
+  type RaEvent,
 } from "./ra";
 
-const listings = fixture.listings as RaListing[];
+const listings = fixture.listings as RaEvent[];
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -32,9 +32,9 @@ describe("parseCostCents", () => {
   });
 });
 
-describe("normalizeRaListing", () => {
+describe("normalizeRaEvent", () => {
   it("converts SF wall-clock times to UTC and keeps the lineup", () => {
-    const event = normalizeRaListing({
+    const event = normalizeRaEvent({
       listingDate: "2026-12-05T00:00:00.000",
       event: {
         id: "1",
@@ -66,7 +66,7 @@ describe("normalizeRaListing", () => {
   });
 
   it("handles daylight saving time", () => {
-    const event = normalizeRaListing({
+    const event = normalizeRaEvent({
       ...listings[0],
       event: { ...listings[0].event, startTime: "2027-07-10T22:00:00.000", endTime: null },
     });
@@ -75,7 +75,7 @@ describe("normalizeRaListing", () => {
   });
 
   it("normalizes every row of the real SF capture", () => {
-    const events = listings.map((l) => normalizeRaListing(l));
+    const events = listings.map((l) => normalizeRaEvent(l));
     expect(events.length).toBeGreaterThan(10);
     expect(new Set(events.map((e) => e.externalId)).size).toBe(events.length);
     for (const e of events) {
@@ -94,7 +94,7 @@ describe("raAreaForCity", () => {
   });
 });
 
-describe("fetchRaListings", () => {
+describe("fetchRaEvents", () => {
   const range = { areaId: 218, from: new Date("2026-12-05"), to: new Date("2027-01-04"), pauseMs: 0 };
 
   it("identifies as BuddyBot, pages, and de-duplicates multi-day listings", async () => {
@@ -106,7 +106,7 @@ describe("fetchRaListings", () => {
       return jsonResponse({ data: { eventListings: { data, totalResults: 60 } } });
     });
 
-    const result = await fetchRaListings({ ...range, fetchImpl: fetchImpl as typeof fetch });
+    const result = await fetchRaEvents({ ...range, fetchImpl: fetchImpl as typeof fetch });
 
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     const headers = fetchImpl.mock.calls[0][1]?.headers as Record<string, string>;
@@ -120,7 +120,7 @@ describe("fetchRaListings", () => {
 
   it("stops on a block instead of retrying", async () => {
     const fetchImpl = vi.fn(async () => new Response("Forbidden", { status: 403 }));
-    await expect(fetchRaListings({ ...range, fetchImpl: fetchImpl as typeof fetch })).rejects.toBeInstanceOf(
+    await expect(fetchRaEvents({ ...range, fetchImpl: fetchImpl as typeof fetch })).rejects.toBeInstanceOf(
       RaBlockedError,
     );
     expect(fetchImpl).toHaveBeenCalledTimes(1);
@@ -130,7 +130,7 @@ describe("fetchRaListings", () => {
     const fetchImpl = vi.fn(
       async () => new Response("<html>challenge</html>", { status: 200, headers: { "content-type": "text/html" } }),
     );
-    await expect(fetchRaListings({ ...range, fetchImpl: fetchImpl as typeof fetch })).rejects.toBeInstanceOf(
+    await expect(fetchRaEvents({ ...range, fetchImpl: fetchImpl as typeof fetch })).rejects.toBeInstanceOf(
       RaBlockedError,
     );
   });

@@ -54,7 +54,24 @@ export async function getFullProfile(db: Db, userId: string): Promise<FullProfil
     .select({ profile: schema.fullProfiles.profile })
     .from(schema.fullProfiles)
     .where(eq(schema.fullProfiles.userId, userId));
-  return (row?.profile as FullProfile | undefined) ?? null;
+  return row?.profile ? normalizeFullProfile(row.profile) : null;
+}
+
+// Profiles saved before 2026-12-06 call an interest's strength `enthusiasm`; it's `level` now.
+// Stored jsonb is never rewritten, so every read maps the old name. Without this an old
+// profile's interests would all read as level `undefined` (never "low").
+export function normalizeFullProfile(raw: unknown): FullProfile {
+  type Interest = FullProfile["interests"][number];
+  type StoredInterest = Omit<Interest, "level"> & { level?: Interest["level"]; enthusiasm?: Interest["level"] };
+  const profile = raw as Omit<FullProfile, "interests"> & { interests?: StoredInterest[] };
+  if (!Array.isArray(profile.interests)) return profile as FullProfile;
+  return {
+    ...profile,
+    interests: profile.interests.map(({ enthusiasm, ...interest }) => ({
+      ...interest,
+      level: (interest.level ?? enthusiasm) as Interest["level"],
+    })),
+  };
 }
 
 // A new draft replaces the old card and waits for approval before friends can see it.

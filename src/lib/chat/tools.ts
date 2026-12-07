@@ -8,7 +8,7 @@ import { getFriendCards } from "@/lib/friends/store";
 import { logError } from "@/lib/log";
 import { LumaNotConnected, searchLumaEvents } from "@/lib/luma/mcp";
 import { LumaReconnectNeeded } from "@/lib/luma/oauth";
-import { findShowsForUser, loadMusicTaste } from "@/lib/music/service";
+import { findArtistEvents, loadMusicTaste } from "@/lib/music/service";
 import { formatWhen } from "@/app/_components/format";
 import { PLAN_TOOLS, planToolStatus, runPlanTool, type ToolContext } from "@/lib/agents/chat-tools";
 import type { ChatUser } from "./context";
@@ -161,10 +161,10 @@ async function searchLuma(db: Db, user: ChatUser, input: unknown): Promise<ToolO
     };
   } catch (error) {
     if (error instanceof LumaNotConnected) {
-      return { content: "Luma isn't connected. Tell the user to connect it in Profile → Connected apps, then ask again." };
+      return { content: "Luma isn't connected. Tell the user to connect it in Profile → Sources, then ask again." };
     }
     if (error instanceof LumaReconnectNeeded) {
-      return { content: "Luma access expired. Tell the user to reconnect Luma in Profile → Connected apps." };
+      return { content: "Luma access expired. Tell the user to reconnect Luma in Profile → Sources." };
     }
     throw error;
   }
@@ -177,23 +177,23 @@ async function musicShows(db: Db, user: ChatUser, input: unknown): Promise<ToolO
   // read doesn't look like "no artists" forever.
   const taste = await loadMusicTaste(db, user.id);
   if (taste.status === "not_connected") {
-    return { content: "Spotify isn't connected. Tell the user to connect it in Profile → Connected apps." };
+    return { content: "Spotify isn't connected. Tell the user to connect it in Profile → Sources." };
   }
   if (taste.status === "reconnect") {
-    return { content: "Spotify access expired. Tell the user to reconnect Spotify in Profile → Connected apps." };
+    return { content: "Spotify access expired. Tell the user to reconnect Spotify in Profile → Sources." };
   }
   if (taste.status === "not_allowlisted") {
     return { content: "Spotify hasn't approved this account for Buddy's test app yet, so artists can't be read. Tell the user." };
   }
   if (!taste.taste.artists.length) return { content: "The user's Spotify has no top or followed artists yet." };
 
-  const { matches, sources } = await findShowsForUser(db, user.id, user.city);
+  const { matches, sources } = await findArtistEvents(db, user.id, user.city);
   if (!matches.length) {
     const failed = sources.some((s) => s.status === "error" || s.status === "blocked");
     return {
       content: failed
-        ? `Couldn't check concert listings for ${user.city} right now. Tell the user to try again later.`
-        : `None of the user's Spotify artists have shows in ${user.city} coming up.`,
+        ? `Couldn't check music events for ${user.city} right now. Tell the user to try again later.`
+        : `None of the user's Spotify artists have events in ${user.city} coming up.`,
     };
   }
   return {

@@ -8,7 +8,7 @@ import { exchangeLumaCode, LUMA_ISSUER, LUMA_OAUTH_COOKIE } from "@/lib/luma/oau
 import { saveLumaConnection } from "@/lib/luma/store";
 import { getSession } from "@/lib/session";
 
-// Luma lives under Profile → Connected apps; ?luma= picks the notice shown there.
+// Luma lives under Profile → Sources; ?luma= picks the notice shown there.
 function backToProfile(status: string) {
   return NextResponse.redirect(`${appUrl()}/profile?luma=${encodeURIComponent(status)}`);
 }
