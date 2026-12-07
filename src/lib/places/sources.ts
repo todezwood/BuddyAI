@@ -33,8 +33,20 @@ function simplify(text: string) {
     .trim();
 }
 
+// One record per place, the first one seen (callers put this round's results first).
 function unique(sources: PlaceSource[]) {
-  return [...new Map(sources.map((s) => [s.id, s])).values()];
+  const byId = new Map<string, PlaceSource>();
+  for (const s of sources) if (!byId.has(s.id)) byId.set(s.id, s);
+  return [...byId.values()];
+}
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Whole words only: "The Mill" is named in "dinner at the Mill", not in "Camille".
+function names(text: string, name: string) {
+  return name.length > 1 && new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(name)}(?=$|[^\\p{L}\\p{N}])`, "u").test(text);
 }
 
 // The sources to show under a reply: the places it names, from this round's searches or any
@@ -44,10 +56,7 @@ function unique(sources: PlaceSource[]) {
 export function sourcesForReply(found: PlaceSource[], reply: string, earlier: PlaceSource[] = []): PlaceSource[] {
   if (!reply.trim()) return [];
   const text = simplify(reply);
-  const named = unique([...found, ...earlier]).filter((s) => {
-    const name = simplify(placeName(s.title));
-    return name.length > 1 && text.includes(name);
-  });
+  const named = unique([...found, ...earlier]).filter((s) => names(text, simplify(placeName(s.title))));
   return (named.length ? named : unique(found)).slice(0, MAX_PLACE_SOURCES);
 }
 

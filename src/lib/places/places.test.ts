@@ -166,6 +166,16 @@ describe("Google Maps sources under a reply", () => {
     expect(sourcesForReply([], "Sounds good!", [cuckoo, wildhawk])).toEqual([]);
   });
 
+  it("matches whole names only, and prefers this round's record for a place", () => {
+    const mill = { id: "m1", title: "The Mill - Google Maps", url: "https://maps.google.com/maps?cid=7" };
+    expect(sourcesForReply([], "Camille is on the plan.", [mill])).toEqual([]);
+    expect(sourcesForReply([], "Coffee at The Mill?", [mill])).toEqual([mill]);
+    expect(sourcesForReply([], "Mill (on Divisadero) opens at 7.", [mill])).toEqual([mill]);
+    const renamed = { ...cuckoo, title: "Royal Cuckoo Organ Lounge - Google Maps" };
+    const park = { id: "p9", title: "Dolores Park - Google Maps", url: "https://maps.google.com/maps?cid=9" };
+    expect(sourcesForReply([renamed, park], "Royal Cuckoo Organ Lounge, then Dolores Park.", [cuckoo])).toEqual([renamed, park]);
+  });
+
   it("links directions by place id", () => {
     const url = new URL(directionsUrl(wildhawk));
     expect(url.origin + url.pathname).toBe("https://www.google.com/maps/dir/");
