@@ -11,6 +11,8 @@ import { LumaReconnectNeeded } from "@/lib/luma/oauth";
 import { findArtistEvents, loadMusicTaste } from "@/lib/music/service";
 import { formatWhen } from "@/app/_components/format";
 import { PLAN_TOOLS, planToolStatus, runPlanTool, type ToolContext } from "@/lib/agents/chat-tools";
+import { PLACES_TOOLS, placesEnabled, placesToolStatus, runPlacesTool } from "@/lib/places/google";
+import { PLACES_TOOL, type PlaceSource } from "@/lib/places/sources";
 import { FIND_TOOL, FIND_TOOLS, findToolStatus, LISTING_CARDS_TOOL, ListingCardsInput, runFindTool, sourcesV2Enabled } from "@/lib/sources/chat-tool";
 import type { ChatUser } from "./context";
 import type { EventCard, PickerView } from "./types";
@@ -87,16 +89,19 @@ export const TOOLS: BetaTool[] = [
 ];
 
 // The tools sent to Claude. With SOURCES_V2 on, the per-source discovery tools give way to one
-// find_listings (src/lib/sources); everything else is identical. runTool answers both sets, so a
-// round started before the flag flipped still completes.
+// find_listings (src/lib/sources), plus find_places when a Google Maps key is set (src/lib/places);
+// everything else is identical. Both depend only on the deployment's settings, so the list stays
+// the same from one message to the next. runTool answers every set, so a round started before a
+// setting changed still completes.
 export function chatTools(): BetaTool[] {
   if (!sourcesV2Enabled()) return TOOLS;
   const replaced = new Set(["search_luma_events", "find_music_shows", "show_event_cards"]);
   const kept = TOOLS.filter((t) => !replaced.has(t.name));
-  return [...FIND_TOOLS, ...kept];
+  return [...FIND_TOOLS, ...(placesEnabled() ? PLACES_TOOLS : []), ...kept];
 }
 
-export type ToolOutcome = { content: string; isError?: boolean; cards?: EventCard[]; picker?: PickerView };
+// places: the Google Maps sources a find_places call found, for the row under Buddy's reply.
+export type ToolOutcome = { content: string; isError?: boolean; cards?: EventCard[]; picker?: PickerView; places?: PlaceSource[] };
 
 // For calls made outside a chat round (tests): no history, no card to place.
 const NO_CONTEXT: ToolContext = { toolUseId: "", historyLength: 0, generation: 0, userTexts: [] };
@@ -119,6 +124,8 @@ export function toolStatus(name: string, input: unknown): string {
       return "Looking at your friends' cards…";
     case FIND_TOOL:
       return findToolStatus(input);
+    case PLACES_TOOL:
+      return placesToolStatus(input);
     default:
       return planToolStatus(name);
   }
@@ -137,6 +144,8 @@ export async function runTool(db: Db, user: ChatUser, name: string, input: unkno
         return await showCards(db, input);
       case FIND_TOOL:
         return await runFindTool(db, user, input);
+      case PLACES_TOOL:
+        return await runPlacesTool(db, user, input);
       case LISTING_CARDS_TOOL: {
         const parsed = ListingCardsInput.safeParse(input);
         if (!parsed.success) return invalid(parsed.error);

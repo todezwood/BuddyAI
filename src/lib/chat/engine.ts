@@ -8,6 +8,8 @@ import { claude, claudeRequestOptions, fallbackParams, MODEL } from "@/lib/claud
 import type { Db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
 import { buildTurnContext, type ChatMode, type ChatUser } from "./context";
+import { placesEnabled } from "@/lib/places/google";
+import { sourcesForReply, storablePlaceTurns, type PlaceSource } from "@/lib/places/sources";
 import { sourcesV2Enabled } from "@/lib/sources/chat-tool";
 import { chatTools, runTool, toolStatus } from "./tools";
 import { userTexts } from "./history";
@@ -41,14 +43,21 @@ Privacy: the Full Profile is private to you and this user. You have no access to
 
 Style: warm, casual and brief, like a friend who knows the city. Plain text only: the chat doesn't render markdown, so no asterisks, bullet lists, headings or links (cards carry the links).`;
 
+// For somewhere to go with no set date (src/lib/places), when a Google Maps key is set.
+const PLACES_PROMPT = `
+- For somewhere to eat, drink or go with no set date (a restaurant, bar, cafe, park), use find_places. Its results have no cards: name each pick exactly as the result writes it and say why it fits. The Google Maps links appear under your reply on their own.`;
+
 // With SOURCES_V2 on, the prompt names the tools Buddy actually has (src/lib/sources). Off, it's
 // SYSTEM_PROMPT exactly, so production is unchanged until the flag is set.
 export function systemPrompt() {
   if (!sourcesV2Enabled()) return SYSTEM_PROMPT;
-  return SYSTEM_PROMPT.replace("Pass after/before to search_luma_events", "Pass after/before to find_listings").replace(
+  const prompt = SYSTEM_PROMPT.replace("Pass after/before to search_luma_events", "Pass after/before to find_listings").replace(
     "Show your picks with show_event_cards",
     "Show your picks with show_listing_cards",
   );
+  if (!placesEnabled()) return prompt;
+  const anchor = "working from today's date.";
+  return prompt.replace(anchor, `${anchor}${PLACES_PROMPT}`);
 }
 
 const MAX_STEPS = 8;
@@ -91,6 +100,16 @@ export async function runChatRound(opts: {
 
   // Every turn after the user's message and context is a complete tool call and its result.
   const toolsRan = () => turns.length > 2;
+  // Google Maps sources from find_places calls this round (src/lib/places).
+  const found: PlaceSource[] = [];
+  // Every round that's kept ends here. The Google Maps sources for what the reply says go right
+  // after it, and the turns to store keep only those sources from Google's results.
+  const finish = (result: RoundResult): RoundResult => {
+    if (result.kind === "discard") return result;
+    const sources = sourcesForReply(found, replyText(result.turns));
+    if (sources.length) emit({ type: "places", places: sources });
+    return { ...result, turns: storablePlaceTurns(result.turns) };
+  };
   // Ends a round whose tools ran but whose reply didn't finish. The note is stored as Buddy's
   // reply, so it's still there after a reload, and the next message sees it after the tool results.
   const partial = (reason: string): RoundResult => {
@@ -100,7 +119,7 @@ export async function runChatRound(opts: {
         : "I got cut off there, but anything I already did above still stands. Ask me what's next.";
     emit({ type: "text", text: `\n\n${note}` });
     turns.push({ role: "assistant", content: [{ type: "text", text: note }] });
-    return { kind: "partial", reason, turns };
+    return finish({ kind: "partial", reason, turns });
   };
 
   for (let step = 0; step < MAX_STEPS; step++) {
@@ -136,7 +155,7 @@ export async function runChatRound(opts: {
 
     // Echo the content back unchanged, thinking and fallback blocks included.
     turns.push({ role: "assistant", content: message.content });
-    if (!toolUses.length) return { kind: "ok", turns };
+    if (!toolUses.length) return finish({ kind: "ok", turns });
 
     for (const use of toolUses) {
       const status = toolStatus(use.name, use.input);
@@ -152,6 +171,7 @@ export async function runChatRound(opts: {
       log("chat", "tool", { user: user.id, tool: use.name, error: outcome.isError || undefined });
       if (outcome.cards?.length) emit({ type: "cards", cards: outcome.cards });
       if (outcome.picker) emit({ type: "picker", picker: outcome.picker });
+      if (outcome.places?.length) found.push(...outcome.places);
       return { type: "tool_result", tool_use_id: use.id, content: outcome.content, is_error: outcome.isError };
     });
     turns.push({ role: "user", content: results });
@@ -159,7 +179,15 @@ export async function runChatRound(opts: {
 
   // Out of steps: every tool call has its result, so the round is still valid to store.
   emit({ type: "text", text: "That took more digging than I expected. Ask me again and I'll pick up from here." });
-  return { kind: "ok", turns };
+  return finish({ kind: "ok", turns });
+}
+
+// Everything Buddy wrote in these turns.
+function replyText(turns: BetaMessageParam[]) {
+  return turns
+    .flatMap((turn) => (turn.role === "assistant" && typeof turn.content !== "string" ? turn.content : []))
+    .map((block) => (block.type === "text" ? block.text : ""))
+    .join("\n");
 }
 
 // One model call, streaming its text to the client as it arrives.

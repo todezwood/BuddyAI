@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { MAX_MESSAGE_CHARS, type ChatFrame, type ChatItem, type EventCard, type PickerView } from "@/lib/chat/types";
+import { directionsUrl, type PlaceSource } from "@/lib/places/sources";
 import { BuddyAvatar } from "../_components/buddy-avatar";
 import { formatPrice, formatWhen, SOURCE_NAMES } from "../_components/format";
 import { startOver } from "./actions";
@@ -56,6 +57,7 @@ export function BuddyChat({
     setItems((prev) => {
       const last = prev.at(-1);
       if (frame.type === "cards") return [...prev, { kind: "cards", cards: frame.cards }];
+      if (frame.type === "places") return [...prev, { kind: "places", places: frame.places }];
       if (frame.type === "picker") return withPicker(prev, frame.picker);
       if (last?.kind === "buddy" && frame.type === "text") {
         return [...prev.slice(0, -1), { kind: "buddy", text: last.text + frame.text }];
@@ -235,9 +237,43 @@ function Cards({ cards }: { cards: EventCard[] }) {
   );
 }
 
-// One chat item: something the user said, Buddy's words, the events Buddy showed, or a plan card.
+// The Google Maps sources for the reply just above, as Google's terms ask: right after the
+// reply, each source's title exactly as Google gave it, linked to its page, and "Google Maps"
+// never translated, in Roboto (or the closest system font), regular weight, gray.
+function PlaceSources({ places }: { places: PlaceSource[] }) {
+  return (
+    <div className="ml-9 flex max-w-[85%] animate-pop-in flex-col gap-1.5 rounded-card border border-line bg-surface px-4 py-3">
+      <p translate="no" className="text-xs text-[#5E5E5E]" style={{ fontFamily: "Roboto, Arial, sans-serif", fontWeight: 400 }}>
+        Sources · Google Maps
+      </p>
+      <ul className="flex flex-col gap-1">
+        {places.map((place) => (
+          <li key={place.id} className="flex flex-wrap items-baseline gap-x-3 text-sm">
+            <a
+              href={place.url}
+              target="_blank"
+              rel="noreferrer"
+              translate="no"
+              className="text-[#1F1F1F] underline underline-offset-2"
+              style={{ fontFamily: "Roboto, Arial, sans-serif", fontWeight: 400 }}
+            >
+              {place.title} ↗
+            </a>
+            <a href={directionsUrl(place)} target="_blank" rel="noreferrer" className="text-xs text-accent-deep underline underline-offset-2">
+              Directions
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// One chat item: something the user said, Buddy's words, the events Buddy showed, a plan card, or
+// the Google Maps sources under a reply.
 function Item({ item, onPicker }: { item: ChatItem; onPicker: (picker: PickerView) => void }) {
   if (item.kind === "cards") return <Cards cards={item.cards} />;
+  if (item.kind === "places") return <PlaceSources places={item.places} />;
   if (item.kind === "picker") return <FriendPicker key={`${item.picker.id}:${item.picker.state}`} picker={item.picker} onChange={onPicker} />;
   if (item.kind === "user") {
     return (

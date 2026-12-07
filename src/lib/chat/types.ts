@@ -1,5 +1,6 @@
 // Shared by the chat route, the engine and the client component, so no server-only imports.
 import type { DraftOutcome, DraftPerson, DraftQuestion } from "@/lib/db/schema";
+import type { PlaceSource } from "@/lib/places/sources";
 
 export type EventCard = {
   id: string;
@@ -34,13 +35,15 @@ export type PickerView = {
   canRetry: boolean;
 };
 
-// What the chat shows: what the user said, Buddy's words, the events Buddy picked, and plan
-// cards waiting on the user to confirm who's asked.
+// What the chat shows: what the user said, Buddy's words, the events Buddy picked, plan cards
+// waiting on the user to confirm who's asked, and the Google Maps sources under a reply that
+// used them.
 export type ChatItem =
   | { kind: "user"; text: string }
   | { kind: "buddy"; text: string }
   | { kind: "cards"; cards: EventCard[] }
-  | { kind: "picker"; picker: PickerView };
+  | { kind: "picker"; picker: PickerView }
+  | { kind: "places"; places: PlaceSource[] };
 
 // One line of the /api/chat response stream (newline-delimited JSON).
 export type ChatFrame =
@@ -48,6 +51,7 @@ export type ChatFrame =
   | { type: "status"; text: string }
   | { type: "cards"; cards: EventCard[] }
   | { type: "picker"; picker: PickerView }
+  | { type: "places"; places: PlaceSource[] }
   | { type: "error"; text: string }
   | { type: "done" };
 
