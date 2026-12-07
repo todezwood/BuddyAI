@@ -9,7 +9,7 @@ import type { Db } from "@/lib/db";
 import { log, logError } from "@/lib/log";
 import { buildTurnContext, type ChatMode, type ChatUser } from "./context";
 import { placesEnabled } from "@/lib/places/google";
-import { sourcesForReply, storablePlaceTurns, type PlaceSource } from "@/lib/places/sources";
+import { sourcesByCall, sourcesForReply, storablePlaceTurns, type PlaceSource } from "@/lib/places/sources";
 import { sourcesV2Enabled } from "@/lib/sources/chat-tool";
 import { chatTools, runTool, toolStatus } from "./tools";
 import { userTexts } from "./history";
@@ -100,13 +100,14 @@ export async function runChatRound(opts: {
 
   // Every turn after the user's message and context is a complete tool call and its result.
   const toolsRan = () => turns.length > 2;
-  // Google Maps sources from find_places calls this round (src/lib/places).
+  // Google Maps sources from find_places calls this round, and from earlier rounds (src/lib/places).
   const found: PlaceSource[] = [];
+  const earlier = [...sourcesByCall(history).values()].flat();
   // Every round that's kept ends here. The Google Maps sources for what the reply says go right
   // after it, and the turns to store keep only those sources from Google's results.
   const finish = (result: RoundResult): RoundResult => {
     if (result.kind === "discard") return result;
-    const sources = sourcesForReply(found, replyText(result.turns));
+    const sources = sourcesForReply(found, replyText(result.turns), earlier);
     if (sources.length) emit({ type: "places", places: sources });
     return { ...result, turns: storablePlaceTurns(result.turns) };
   };

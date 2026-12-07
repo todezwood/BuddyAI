@@ -31,6 +31,7 @@ function googleAnswer(body: unknown, status = 200) {
 
 const env = { ...process.env };
 beforeEach(() => {
+  process.env.SOURCES_V2 = "1";
   process.env.GOOGLE_MAPS_API_KEY = "test-key";
   delete process.env.GOOGLE_PLACES_DAILY_CAP;
 });
@@ -74,12 +75,15 @@ describe("find_places", () => {
     expect(result.content).not.toContain("latitude");
   });
 
-  it("says plainly when place search isn't set up", async () => {
+  it("says plainly when place search isn't set up, without the key or with SOURCES_V2 off", async () => {
     const { db, user } = await setup();
     delete process.env.GOOGLE_MAPS_API_KEY;
     const fetchImpl = googleAnswer({});
     const result = await runPlacesTool(db, user, { query: "ramen" }, { fetchImpl });
     expect(result.content).toMatch(/isn't set up/);
+    process.env.GOOGLE_MAPS_API_KEY = "test-key";
+    delete process.env.SOURCES_V2;
+    expect((await runPlacesTool(db, user, { query: "ramen" }, { fetchImpl })).content).toMatch(/isn't set up/);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -101,6 +105,29 @@ describe("find_places", () => {
     const day = new Date("2026-12-09T20:00:00Z");
     for (let i = 0; i < 25; i++) await runPlacesTool(db, user, { query: `q${i}` }, { fetchImpl, now: day });
     expect((await runPlacesTool(db, user, { query: "one more" }, { fetchImpl, now: day })).content).toMatch(/used up for today/);
+  });
+
+  it("never charges a refused search to the shared allowance", async () => {
+    const { db, user } = await setup();
+    const [sam] = await db.insert(schema.users).values({ email: "sam@example.com", name: "Sam" }).returning();
+    process.env.GOOGLE_PLACES_DAILY_CAP = "30";
+    const fetchImpl = googleAnswer({ summary: SUMMARY, places: [googlePlace(cuckoo)] });
+    const now = new Date("2026-12-07T20:00:00Z");
+    // Alex uses their 25, then keeps trying.
+    for (let i = 0; i < 40; i++) await runPlacesTool(db, user, { query: `q${i}` }, { fetchImpl, now });
+    expect(fetchImpl).toHaveBeenCalledTimes(25);
+    // Sam still has the 5 left.
+    const samResult = await runPlacesTool(db, { id: sam.id, name: "Sam", city: "San Francisco, CA" }, { query: "ramen" }, { fetchImpl, now });
+    expect(samResult.places).toEqual([cuckoo]);
+  });
+
+  it("lets parallel searches past the shared cap only up to the cap", async () => {
+    const { db, user } = await setup();
+    process.env.GOOGLE_PLACES_DAILY_CAP = "3";
+    const fetchImpl = googleAnswer({ summary: SUMMARY, places: [googlePlace(cuckoo)] });
+    const now = new Date("2026-12-07T20:00:00Z");
+    await Promise.all(Array.from({ length: 8 }, (_, i) => runPlacesTool(db, user, { query: `q${i}` }, { fetchImpl, now })));
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
   it("uses the default cap when the setting is blank", async () => {
@@ -133,6 +160,10 @@ describe("Google Maps sources under a reply", () => {
     expect(sourcesForReply([cuckoo, wildhawk, cuckoo], "Royal Cuckoo’s pews are great")).toEqual([cuckoo]);
     expect(sourcesForReply([cuckoo, wildhawk], "A couple of good bars nearby.")).toEqual([cuckoo, wildhawk]);
     expect(sourcesForReply([], "Wildhawk")).toEqual([]);
+    // A follow-up that names a place found in an earlier round still gets its source; one that
+    // names none gets no fallback from earlier rounds.
+    expect(sourcesForReply([], "Let's do Wildhawk then.", [cuckoo, wildhawk])).toEqual([wildhawk]);
+    expect(sourcesForReply([], "Sounds good!", [cuckoo, wildhawk])).toEqual([]);
   });
 
   it("links directions by place id", () => {
@@ -172,6 +203,18 @@ describe("what's stored", () => {
       { kind: "buddy", text: "Wildhawk is dark and cozy, great for Friday." },
       { kind: "places", places: [wildhawk] },
       { kind: "user", text: "and food?" },
+    ]);
+  });
+
+  it("keeps the source for a follow-up that names an earlier place, after a reload", () => {
+    const history: BetaMessageParam[] = [
+      ...storablePlaceTurns(round),
+      { role: "user", content: "plan drinks there with Ana" },
+      { role: "assistant", content: [{ type: "text", text: "Drinks at Wildhawk with Ana, got it." }] },
+    ];
+    expect(visibleItems(history, new Map()).slice(-2)).toEqual([
+      { kind: "buddy", text: "Drinks at Wildhawk with Ana, got it." },
+      { kind: "places", places: [wildhawk] },
     ]);
   });
 });

@@ -33,18 +33,22 @@ function simplify(text: string) {
     .trim();
 }
 
-// The sources to show under a reply: the places the reply names, in the order found. If it
-// names none of them but places were found, all of them (up to the cap), so a reply that used
-// Google's facts in other words still carries its sources.
-export function sourcesForReply(found: PlaceSource[], reply: string): PlaceSource[] {
-  const unique = [...new Map(found.map((s) => [s.id, s])).values()];
-  if (!unique.length || !reply.trim()) return [];
+function unique(sources: PlaceSource[]) {
+  return [...new Map(sources.map((s) => [s.id, s])).values()];
+}
+
+// The sources to show under a reply: the places it names, from this round's searches or any
+// earlier one in the chat (a follow-up can recommend a place found before). If it names none
+// but this round found places, all of those (up to the cap), so a reply that used Google's facts
+// in other words still carries its sources.
+export function sourcesForReply(found: PlaceSource[], reply: string, earlier: PlaceSource[] = []): PlaceSource[] {
+  if (!reply.trim()) return [];
   const text = simplify(reply);
-  const named = unique.filter((s) => {
+  const named = unique([...found, ...earlier]).filter((s) => {
     const name = simplify(placeName(s.title));
     return name.length > 1 && text.includes(name);
   });
-  return (named.length ? named : unique).slice(0, MAX_PLACE_SOURCES);
+  return (named.length ? named : unique(found)).slice(0, MAX_PLACE_SOURCES);
 }
 
 function isSource(value: unknown): value is PlaceSource {

@@ -52,7 +52,7 @@ export const PLACES_TOOLS: BetaTool[] = [
   {
     name: PLACES_TOOL,
     description:
-      "Find places in Google Maps: restaurants, bars, cafes, bakeries, parks, trails, museums, shops and other spots with no set date. Call it when the user wants somewhere to eat, drink or go, rather than a dated event (use find_listings for events). Returns Google's short summary of the best matches (rating, price, hours, what people say) and their names. The app shows Google Maps links under your reply for the places you name, so name places exactly as the result writes them and don't paste links or addresses.",
+      "Find places in Google Maps: restaurants, bars, cafes, bakeries, parks, trails, museums, shops and other spots with no set date. Call it when the user wants somewhere to eat, drink or go, rather than a dated event (use find_listings for events). Returns Google's short summary of the best matches (rating, price, hours, what people say) and their names. The app shows Google Maps links under your reply for the places you name, so name places exactly as the result writes them and don't paste links or addresses. The query and location go to Google: put only the kind of place and the area in them, never names, profile details or anything else from the chat.",
     strict: true,
     input_schema: {
       type: "object",
@@ -110,23 +110,33 @@ export async function searchGooglePlaces(
   return { summary: (body.summary ?? "").slice(0, MAX_SUMMARY), sources };
 }
 
-// Counts one search against the caps. Returns which cap stops it, or null to go ahead. The two
-// checks aren't one transaction, so a burst can pass the shared cap by a call or two; Google's
-// own limit still holds, and Buddy handles that refusal the same way.
+// Any number, the same in every process: one quota check at a time, so parallel searches (one
+// round can run several) can't both pass the last free slot.
+const PLACES_QUOTA_LOCK = 72_014_432;
+
+// Reserves one search under both caps, or returns which cap stops it. Only a search that goes
+// ahead is counted (whether Google then answers or not), so refused attempts never use up the
+// shared allowance.
 async function takePlacesQuota(db: Db, userId: string, now = new Date()) {
   const day = now.toISOString().slice(0, 10);
   const counters = schema.usageCounters;
-  const [all] = await db
-    .select({ total: sql<number>`coalesce(sum(${counters.count}), 0)::int` })
-    .from(counters)
-    .where(and(eq(counters.kind, "places"), eq(counters.day, day)));
-  if (Number(all?.total ?? 0) >= dailyCap()) return "everyone" as const;
-  const [row] = await db
-    .insert(counters)
-    .values({ userId, kind: "places", day, count: 1 })
-    .onConflictDoUpdate({ target: [counters.userId, counters.kind, counters.day], set: { count: sql`${counters.count} + 1` } })
-    .returning({ count: counters.count });
-  return row.count > PER_USER_DAILY ? ("you" as const) : null;
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${PLACES_QUOTA_LOCK})`);
+    const [used] = await tx
+      .select({
+        total: sql<number>`coalesce(sum(${counters.count}), 0)::int`,
+        mine: sql<number>`coalesce(sum(case when ${counters.userId} = ${userId} then ${counters.count} else 0 end), 0)::int`,
+      })
+      .from(counters)
+      .where(and(eq(counters.kind, "places"), eq(counters.day, day)));
+    if (Number(used?.total ?? 0) >= dailyCap()) return "everyone" as const;
+    if (Number(used?.mine ?? 0) >= PER_USER_DAILY) return "you" as const;
+    await tx
+      .insert(counters)
+      .values({ userId, kind: "places", day, count: 1 })
+      .onConflictDoUpdate({ target: [counters.userId, counters.kind, counters.day], set: { count: sql`${counters.count} + 1` } });
+    return null;
+  });
 }
 
 const RESTING =
@@ -142,8 +152,10 @@ export async function runPlacesTool(
 ): Promise<PlacesOutcome> {
   const parsed = PlacesInput.safeParse(input);
   if (!parsed.success) return { content: `Invalid input: ${z.prettifyError(parsed.error)}`, isError: true };
+  // The same switch that offers the tool, checked again here: a call that arrives anyway (a round
+  // started before the setting changed) never reaches Google.
   const apiKey = process.env.GOOGLE_MAPS_API_KEY?.trim();
-  if (!apiKey) return { content: "Place search isn't set up yet. Tell the user Buddy can't look up places right now." };
+  if (!apiKey || !placesEnabled()) return { content: "Place search isn't set up yet. Tell the user Buddy can't look up places right now." };
   if (await takePlacesQuota(db, user.id, now)) return { content: RESTING };
 
   const where = parsed.data.location ?? user.city;

@@ -16,8 +16,12 @@ vi.mock("@/lib/claude", () => ({
         stream: () => {
           const step = script.shift()!;
           return {
+            // Streams the reply's text the way the API does, so tests see frames in order.
             async *[Symbol.asyncIterator]() {
               if (step instanceof Error) throw step;
+              for (const block of step.content as { type: string; text?: string }[]) {
+                if (block.type === "text") yield { type: "content_block_delta", delta: { type: "text_delta", text: block.text } };
+              }
             },
             finalMessage: async () => ({ ...step, model: "test-model", usage: { input_tokens: 1, output_tokens: 1 } }),
           };
@@ -88,11 +92,27 @@ describe("runChatRound", () => {
       text: "a bar for Friday",
       emit: (f) => frames.push(f),
     });
+    // The reply first, then its sources.
+    expect(frames.map((f) => f.type)).toEqual(["text", "places"]);
     expect(frames.at(-1)).toEqual({ type: "places", places: [{ id: "a1", title: "Wildhawk - Google Maps", url: "https://maps.google.com/maps?cid=1" }] });
     const stored = JSON.stringify(result.kind === "ok" && result.turns);
     expect(stored).toContain("Wildhawk - Google Maps");
     expect(stored).not.toContain("4.4");
     expect(stored).not.toContain("19th St");
+  });
+
+  it("shows the source when a follow-up names a place from an earlier round", async () => {
+    const earlier = { id: "a1", title: "Wildhawk - Google Maps", url: "https://maps.google.com/maps?cid=1" };
+    const history = [
+      { role: "user" as const, content: "a bar for Friday" },
+      { role: "assistant" as const, content: [{ type: "tool_use" as const, id: "p0", name: "find_places", input: { query: "bar" } }] },
+      { role: "user" as const, content: [{ type: "tool_result" as const, tool_use_id: "p0", content: JSON.stringify({ sources: [earlier] }) }] },
+      { role: "assistant" as const, content: [{ type: "text" as const, text: "Wildhawk is great." }] },
+    ];
+    script.push({ stop_reason: "end_turn", content: [{ type: "text", text: "Wildhawk it is, see you there." }] });
+    const frames: { type: string }[] = [];
+    await runChatRound({ db: {} as Db, user: { id: "u1", name: "Sam", city: "SF" }, history, text: "let's do it", emit: (f) => frames.push(f) });
+    expect(frames.at(-1)).toEqual({ type: "places", places: [earlier] });
   });
 
   it("still fails or discards a round where nothing ran", async () => {

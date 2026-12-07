@@ -79,11 +79,13 @@ export function visibleItems(
   const shown = shownByCall(messages);
   const placesByCall = sourcesByCall(messages);
   let roundPlaces: PlaceSource[] = [];
+  let earlier: PlaceSource[] = [];
   let roundText = "";
   // A round ends where the user types again, or at the end of the history.
   const endRound = () => {
-    const sources = sourcesForReply(roundPlaces, roundText);
+    const sources = sourcesForReply(roundPlaces, roundText, earlier);
     if (sources.length) items.push({ kind: "places", places: sources });
+    earlier = [...earlier, ...roundPlaces];
     roundPlaces = [];
     roundText = "";
   };
