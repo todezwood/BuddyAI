@@ -216,6 +216,24 @@ describe("find_listings by my artists, with SeatGeek", () => {
     expect(found.listings.map((l: { id: string }) => l.id)).toEqual(["tm:1"]);
   });
 
+  it("keeps RA and Ticketmaster artist results when SeatGeek fails", async () => {
+    vi.stubEnv("SEATGEEK_CLIENT_ID", "test-client-id-123456");
+    const { db, user } = await setup();
+    music.taste.mockResolvedValue({ status: "ok", taste: { artists: [charlotte] } });
+    music.artistEvents.mockResolvedValue({
+      matches: [{ event: raShow, matchedArtists: [charlotte], score: 1 }],
+      sources: [{ source: "resident_advisor", status: "cached" }],
+    });
+    // A broken database read on SeatGeek's side, not a pull failure (those come back as a status).
+    const store = await import("@/lib/events/store");
+    const spy = vi.spyOn(store, "getUpcomingEvents").mockRejectedValueOnce(new Error("db down"));
+
+    const found = parsed((await runTool(db, user, "find_listings", { by_my_artists: true })).content);
+    expect(found.listings.map((l: { id: string }) => l.id)).toEqual(["ra:999"]);
+    expect(found.sources).toContainEqual(expect.objectContaining({ source: "SeatGeek", status: "error" }));
+    spy.mockRestore();
+  });
+
   it("leaves artist results as they were without a SeatGeek key", async () => {
     vi.stubEnv("SEATGEEK_CLIENT_ID", "");
     const { db, user } = await setup();

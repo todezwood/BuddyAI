@@ -9,6 +9,8 @@ import { cleanText, labelTags, safeUrl } from "./text";
 
 const SG_EVENTS = "https://api.seatgeek.com/2/events";
 const PER_PAGE = 100;
+// Every performer is kept for artist matching; a festival bill can run long.
+const MAX_LINEUP = 60;
 const MAX_PAGES = 5;
 // The Bay Area has about 300 SeatGeek events every two weeks, so one soonest-first list capped at
 // 300 stopped after 13 days. The window is split into slices, each paged on its own, so a busy
@@ -87,7 +89,7 @@ export function normalizeSeatGeekEvent(e: SeatGeekEvent): FeedEvent | null {
     soldOut: false,
     coverUrl: performerImage(performers),
     tags: [...new Set([...labelTags(labels), ...(allDay ? [ALL_DAY_TAG] : [])])],
-    lineup: performers.map((p) => cleanText(p?.name, 120)).filter((n): n is string => n !== null).slice(0, 12),
+    lineup: performers.map((p) => cleanText(p?.name, 120)).filter((n): n is string => n !== null).slice(0, MAX_LINEUP),
   };
 }
 

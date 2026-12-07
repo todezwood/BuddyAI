@@ -1,6 +1,7 @@
 import "server-only";
 import type { Db } from "@/lib/db";
 import { formatWhen } from "@/app/_components/format";
+import { logError } from "@/lib/log";
 import { MUSIC_WINDOW_DAYS, refreshCityMusicEvents, type SourceOutcome } from "@/lib/events/ingest";
 import { normalizeLumaSearchEvent } from "@/lib/events/luma";
 import { getUpcomingEvents, getUpcomingMusicEvents, upsertEvents } from "@/lib/events/store";
@@ -166,7 +167,7 @@ async function artistEvents(db: Db, user: ChatUser, query: FindQuery): Promise<A
 
   const [{ matches: musicMatches, sources }, seatgeek] = await Promise.all([
     findArtistEvents(db, user.id, user.city),
-    seatGeekArtistEvents(db, user, taste.taste.artists),
+    seatGeekArtistEventsSafely(db, user, taste.taste.artists),
   ]);
   const matches = seatgeek.matches.length ? mergeMatches(musicMatches, seatgeek.matches) : musicMatches;
   // findArtistEvents looks 45 days ahead; keep only what's inside the dates asked for, before
@@ -183,6 +184,24 @@ async function artistEvents(db: Db, user: ChatUser, query: FindQuery): Promise<A
       .map(({ event, matchedArtists }) => summarize(event, { artists: matchedArtists.map((a) => a.name) })),
     reports: [{ source: "spotify", status: "ready" }, ...outcomeReports(sources, user.city), ...seatgeek.reports],
   };
+}
+
+// SeatGeek only adds to the artist results: if it fails or stalls, RA and Ticketmaster still answer.
+const SEATGEEK_ARTIST_TIMEOUT_MS = 10_000;
+
+async function seatGeekArtistEventsSafely(db: Db, user: ChatUser, artists: TasteArtist[]) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stalled = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out after ${SEATGEEK_ARTIST_TIMEOUT_MS}ms`)), SEATGEEK_ARTIST_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([seatGeekArtistEvents(db, user, artists), stalled]);
+  } catch (error) {
+    logError("sources", "seatgeek artist match failed", error, { user: user.id });
+    return { matches: [], reports: [{ source: "seatgeek", status: "error", note: "Couldn't reach it just now." } satisfies SourceReport] };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // SeatGeek's concerts, matched against the same Spotify artists. Only here, in find_listings:
