@@ -16,6 +16,8 @@ export async function fetchJson(
 ): Promise<unknown> {
   const signal = AbortSignal.timeout(timeoutMs);
   let current = url;
+  const site = (u: string) => new URL(u).host.replace(/^www\./, "");
+  const home = site(url);
   for (let hop = 0; ; hop++) {
     if (new URL(current).protocol !== "https:") throw new FeedFetchError(`refused non-https url ${new URL(current).host}`);
     const res = await fetchImpl(current, {
@@ -26,6 +28,8 @@ export async function fetchJson(
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       if (hop >= MAX_REDIRECTS) throw new FeedFetchError("too many redirects");
       current = new URL(res.headers.get("location")!, current).toString();
+      // Only to the same site (www. or not): a Source can't send Buddy's server somewhere else.
+      if (site(current) !== home) throw new FeedFetchError(`refused redirect to another site ${new URL(current).host}`);
       continue;
     }
     if (!res.ok) throw new FeedFetchError(`HTTP ${res.status} from ${new URL(current).host}`);

@@ -38,15 +38,24 @@ export function inWindow(iso: string, { from, to }: PullWindow) {
 // title may fill a pull: a runaway daily repeat is cut at MAX_PER_TITLE.
 const MAX_PER_TITLE = 60;
 
-export function capRepeats<T extends NormalizedEvent>(events: T[]) {
+export function capRepeats<T extends NormalizedEvent>(events: T[], maxPerTitle = MAX_PER_TITLE) {
   const sorted = [...events].sort((a, b) => a.startAt.localeCompare(b.startAt));
   const counts = new Map<string, number>();
   return sorted.filter((e) => {
     const key = e.title.toLowerCase();
     const n = (counts.get(key) ?? 0) + 1;
     counts.set(key, n);
-    return n <= MAX_PER_TITLE;
+    return n <= maxPerTitle;
   });
+}
+
+// One bad entry from a Source is skipped, never allowed to sink the whole pull.
+export function safely<T>(normalize: () => T, fallback: T): T {
+  try {
+    return normalize();
+  } catch {
+    return fallback;
+  }
 }
 
 export function ymd(date: Date) {

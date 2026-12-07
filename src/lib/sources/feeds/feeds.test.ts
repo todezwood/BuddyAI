@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb, schema } from "@/lib/db";
 import { getUpcomingMusicEvents, upsertEvents } from "@/lib/events/store";
 import type { FeedSourceId } from "@/lib/events/types";
@@ -14,10 +14,23 @@ import { rankEvents } from "./search";
 import { fetchSeatGeekEvents, normalizeSeatGeekEvent } from "./seatgeek";
 import { FEED_SOURCES } from "./sources";
 import { cleanText, labelTags, parsePriceCents, safeUrl } from "./text";
-import { normalizeTribeEvent, type TribeEvent } from "./tribe";
+import { fetchTribeEvents, normalizeTribeEvent, type TribeEvent } from "./tribe";
 
 // All fixtures are made up, in the shapes the live APIs returned on 2026-12-06. No test touches
 // the network.
+
+// Any real network call from these tests is a bug: fail it loudly.
+beforeEach(() => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new Error("network call in a test");
+    }),
+  );
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const NOW = new Date("2026-12-07T18:00:00.000Z"); // Mon Dec 7, 10am in San Francisco
 const WINDOW = { from: NOW, to: new Date(NOW.getTime() + 45 * 86_400_000) };
@@ -65,6 +78,8 @@ describe("text from outside Sources", () => {
     expect(parsePriceCents("Free")).toBe(0);
     expect(parsePriceCents("$85")).toBe(8500);
     expect(parsePriceCents("$20 – $40")).toBe(2000);
+    expect(parsePriceCents("$1,000 – $2,000")).toBe(100000);
+    expect(parsePriceCents("$12.50")).toBe(1250);
     expect(parsePriceCents("Price Varies")).toBeNull();
     expect(parsePriceCents("")).toBeNull();
   });
@@ -89,6 +104,10 @@ describe("text from outside Sources", () => {
     expect(rankEvents([heart, filmRow, gallery], "art").map((l) => l.id)).toEqual(["fort_mason:3"]);
     expect(rankEvents([heart, filmRow, gallery], "run")).toEqual([]);
     expect(rankEvents([filmRow], "films").map((l) => l.id)).toEqual(["alamo_new_mission:2"]);
+    const spidey = event("alamo_new_mission", "4", { title: "Spider-Man: Beyond", tags: ["film"] });
+    const talk = event("ucsf", "5", { title: "A conversation with Conan O'Brien", tags: ["talk"] });
+    expect(rankEvents([spidey, talk], "spider-man").map((l) => l.id)).toEqual(["alamo_new_mission:4"]);
+    expect(rankEvents([spidey, talk], "O'Brien").map((l) => l.id)).toEqual(["ucsf:5"]);
   });
 });
 
@@ -129,6 +148,19 @@ describe("The Events Calendar (venue sites)", () => {
     expect(normalizeTribeEvent(feed, { ...base, hide_from_listings: true })).toBeNull();
     expect(normalizeTribeEvent(feed, { ...base, status: "draft" })).toBeNull();
     expect(normalizeTribeEvent(feed, { ...base, url: "javascript:alert(1)" })).toBeNull();
+  });
+
+  it("drops an event with an impossible date instead of failing", () => {
+    expect(normalizeTribeEvent(feed, { ...base, timezone: "America/Los_Angeles", utc_start_date: "2026-12-11 99:99:99" })).toBeNull();
+  });
+
+  it("keeps the rest of a pull when one entry is broken", async () => {
+    const fetchImpl = vi.fn(async (url: string | URL | Request) => {
+      void url;
+      return jsonResponse({ events: [{ ...base, timezone: "America/Los_Angeles", utc_start_date: "2026-12-11 99:99:99" }, base], total_pages: 1 });
+    });
+    const events = await fetchTribeEvents(feed, WINDOW, fetchImpl);
+    expect(events.map((e) => e.externalId)).toEqual(["fort_mason:101"]);
   });
 });
 
@@ -185,11 +217,12 @@ describe("Alamo Drafthouse", () => {
     },
   };
 
-  it("keeps one row per film per day at the chosen cinema, at its first showtime", () => {
+  it("keeps every showtime at the chosen cinema", () => {
     const events = normalizeAlamoSchedule(feed, schedule, WINDOW);
     expect(events.map((e) => [e.externalId, e.startAt])).toEqual([
-      ["alamo_new_mission:paper-tiger:2026-12-11", "2026-12-12T02:00:00.000Z"],
-      ["alamo_new_mission:paper-tiger:2026-12-12", "2026-12-13T02:00:00.000Z"],
+      ["alamo_new_mission:paper-tiger:20261212T0200", "2026-12-12T02:00:00.000Z"],
+      ["alamo_new_mission:paper-tiger:20261212T0500", "2026-12-12T05:00:00.000Z"],
+      ["alamo_new_mission:paper-tiger:20261213T0200", "2026-12-13T02:00:00.000Z"],
     ]);
     expect(events[0]).toMatchObject({ url: "https://drafthouse.com/sf/show/paper-tiger", venue: "Alamo Drafthouse New Mission" });
     expect(events[0].tags).toEqual(expect.arrayContaining(["film", "movie"]));
@@ -249,6 +282,15 @@ describe("fetchJson", () => {
     await expect(fetchJson("https://example.com/feed", { fetchImpl })).rejects.toThrow(/non-https/);
   });
 
+  it("follows redirects only within the same site", async () => {
+    const away = vi.fn(async () => new Response(null, { status: 301, headers: { location: "https://elsewhere.example/feed" } }));
+    await expect(fetchJson("https://example.com/feed", { fetchImpl: away })).rejects.toThrow(/another site/);
+    const www = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes("www.") ? jsonResponse({ ok: true }) : new Response(null, { status: 301, headers: { location: "https://www.example.com/feed" } }),
+    );
+    await expect(fetchJson("https://example.com/feed", { fetchImpl: www })).resolves.toEqual({ ok: true });
+  });
+
   it("follows a few https redirects, then gives up", async () => {
     const hop = vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://example.com/next" } }));
     await expect(fetchJson("https://example.com/feed", { fetchImpl: hop })).rejects.toThrow(/too many redirects/);
@@ -291,9 +333,25 @@ describe("refreshFeed", () => {
     const tomorrow = new Date(NOW.getTime() + 25 * 3_600_000);
     expect(await refreshFeed(db, "fort_mason", { now: tomorrow, pullers: pullers(pull) })).toMatchObject({ status: "error" });
     expect(await db.select().from(schema.events)).toHaveLength(1);
-    // After an error, the next try waits an hour, not a day.
-    expect(await refreshFeed(db, "fort_mason", { now: new Date(tomorrow.getTime() + 30 * 60_000), pullers: pullers(pull) })).toEqual({ status: "cached" });
+    expect(pull).toHaveBeenCalledTimes(2);
+    // After an error, the next try waits an hour, not a day, and still reports the error meanwhile.
+    expect(await refreshFeed(db, "fort_mason", { now: new Date(tomorrow.getTime() + 30 * 60_000), pullers: pullers(pull) })).toEqual({
+      status: "error",
+      detail: "HTTP 500 from fortmason.org",
+    });
+    expect(pull).toHaveBeenCalledTimes(2);
     expect(await refreshFeed(db, "fort_mason", { now: new Date(tomorrow.getTime() + 61 * 60_000), pullers: pullers(pull) })).toMatchObject({ status: "error" });
+    expect(pull).toHaveBeenCalledTimes(3);
+  });
+
+  it("turns a Source off as soon as its key is removed, even right after a pull", async () => {
+    const db = await createTestDb();
+    vi.stubEnv("SEATGEEK_CLIENT_ID", "test-client-id-123456");
+    const pull = vi.fn<Puller>().mockResolvedValue([]);
+    expect(await refreshFeed(db, "seatgeek", { now: NOW, pullers: pullers(pull) })).toMatchObject({ status: "fetched" });
+    vi.stubEnv("SEATGEEK_CLIENT_ID", "");
+    expect(await refreshFeed(db, "seatgeek", { now: NOW, pullers: pullers(pull) })).toEqual({ status: "not_configured" });
+    vi.unstubAllEnvs();
   });
 
   it("reports a Source with no key as not configured, and records nothing", async () => {
@@ -321,6 +379,7 @@ describe("searching feed Sources", () => {
   const garden = event("sf_botanical_garden", "7", { title: "Free Day", priceCents: 0, tags: ["outdoors", "garden", "nature"] });
 
   it("finds sports, movies and gardens by kind, not just by title", async () => {
+    vi.stubEnv("SEATGEEK_CLIENT_ID", "test-client-id-123456");
     const { db, user } = await seeded([warriors, film, filmLater, garden]);
     const run = (id: FeedSourceId, query: string) => feedAdapter(source(id)).run({ query }, { db, user, now: NOW });
     expect((await run("seatgeek", "basketball game")).listings.map((l) => l.id)).toEqual(["seatgeek:555"]);
@@ -329,6 +388,23 @@ describe("searching feed Sources", () => {
     expect((await run("alamo_new_mission", "movies")).listings.map((l) => l.id)).toEqual(["alamo_new_mission:paper-tiger:2026-12-11"]);
     expect((await run("sf_botanical_garden", "free outdoors")).listings).toHaveLength(1);
     expect((await run("seatgeek", "opera")).listings).toEqual([]);
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps an all-day listing findable all that day, and a later showing after the first starts", async () => {
+    const exhibit = event("fort_mason", "x", { title: "Winter Light", startAt: "2026-12-07T18:00:00.000Z", tags: ["arts", "all day"] });
+    const matinee = event("alamo_new_mission", "a", { title: "Paper Tiger", startAt: "2026-12-07T22:00:00.000Z", tags: ["film"] });
+    const evening = event("alamo_new_mission", "b", { title: "Paper Tiger", startAt: "2026-12-08T04:00:00.000Z", tags: ["film"] });
+    const { db, user } = await seeded([exhibit, matinee, evening]);
+    const afternoon = new Date("2026-12-07T23:30:00.000Z"); // 3:30pm Pacific
+    expect((await feedAdapter(source("fort_mason")).run({ query: "art" }, { db, user, now: afternoon })).listings.map((l) => l.id)).toEqual([
+      "fort_mason:x",
+    ]);
+    expect((await feedAdapter(source("alamo_new_mission")).run({ query: "film" }, { db, user, now: afternoon })).listings.map((l) => l.id)).toEqual([
+      "alamo_new_mission:b",
+    ]);
+    const nextDay = new Date("2026-12-08T16:00:00.000Z"); // 8am Pacific, still inside the refresh window
+    expect((await feedAdapter(source("fort_mason")).run({ query: "art" }, { db, user, now: nextDay })).listings).toEqual([]);
   });
 
   it("answers a vague question with the soonest things, inside the dates asked for", async () => {

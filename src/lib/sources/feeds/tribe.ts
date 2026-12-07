@@ -1,7 +1,7 @@
 import "server-only";
 import { localToUtcIso } from "@/lib/events/time";
 import type { NormalizedEvent } from "@/lib/events/types";
-import { ALL_DAY_TAG, allDayStart, capRepeats, inWindow, isTimeZone, MAX_EVENTS_PER_PULL, ymd, type PullWindow } from "./common";
+import { ALL_DAY_TAG, allDayStart, capRepeats, inWindow, isTimeZone, safely, MAX_EVENTS_PER_PULL, ymd, type PullWindow } from "./common";
 import { fetchJson, type FetchLike } from "./http";
 import { cleanText, labelTags, parsePriceCents, safeUrl } from "./text";
 
@@ -50,9 +50,16 @@ function toIso(local: unknown, utc: unknown, zone: string, zoneIsReal: boolean):
   // Some sites store a bare offset ("UTC+0") as the zone while their times are really local, so
   // the UTC fields are only trusted alongside a real zone name.
   if (zoneIsReal && typeof utc === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(utc)) {
-    return new Date(`${utc.replace(" ", "T")}Z`).toISOString();
+    const date = new Date(`${utc.replace(" ", "T")}Z`);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
   }
-  if (typeof local === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(local)) return localToUtcIso(local.replace(" ", "T"), zone);
+  if (typeof local === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(local)) {
+    try {
+      return localToUtcIso(local.replace(" ", "T"), zone);
+    } catch {
+      return null;
+    }
+  }
   return null;
 }
 
@@ -101,7 +108,7 @@ export async function fetchTribeEvents(feed: TribeFeed, window: PullWindow, fetc
     };
     if (!Array.isArray(body?.events)) throw new Error("unexpected response: no events list");
     for (const e of body.events) {
-      const event = normalizeTribeEvent(feed, (e ?? {}) as TribeEvent);
+      const event = safely(() => normalizeTribeEvent(feed, (e ?? {}) as TribeEvent), null);
       if (event && inWindow(event.startAt, window)) out.push(event);
     }
     if (feed.noQuery || typeof body.total_pages !== "number" || page >= body.total_pages || out.length >= MAX_EVENTS_PER_PULL * 2) break;

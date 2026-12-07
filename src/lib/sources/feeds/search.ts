@@ -33,8 +33,8 @@ export function summarizeFeedEvent(e: NormalizedEvent & { lineup?: string[] }): 
 export function searchWords(query: string) {
   return query
     .toLowerCase()
-    .split(/[^a-z0-9'+&-]+/)
-    .map((w) => w.replace(/^'+|'+$/g, ""))
+    .replace(/['’]s\b/g, "")
+    .split(/[^a-z0-9]+/)
     .filter((w) => w.length > 1 && !FILLER.has(w));
 }
 

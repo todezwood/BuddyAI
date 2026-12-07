@@ -1,6 +1,6 @@
 import "server-only";
 import type { NormalizedEvent } from "@/lib/events/types";
-import { ALL_DAY_TAG, allDayStart, capRepeats, inWindow, MAX_EVENTS_PER_PULL, type PullWindow } from "./common";
+import { ALL_DAY_TAG, allDayStart, capRepeats, inWindow, MAX_EVENTS_PER_PULL, safely, type PullWindow } from "./common";
 import { fetchJson, type FetchLike } from "./http";
 import { cleanText, labelTags, parsePriceCents, safeUrl } from "./text";
 
@@ -90,7 +90,7 @@ export async function fetchLocalistEvents(feed: LocalistFeed, window: PullWindow
       page?: { total?: unknown };
     };
     if (!Array.isArray(body?.events)) throw new Error("unexpected response: no events list");
-    for (const wrapper of body.events) out.push(...normalizeLocalistEvent(feed, (wrapper?.event ?? {}) as LocalistEvent, window));
+    for (const wrapper of body.events) out.push(...safely(() => normalizeLocalistEvent(feed, (wrapper?.event ?? {}) as LocalistEvent, window), []));
     if (typeof body.page?.total !== "number" || page >= body.page.total) break;
   }
   return capRepeats(out).slice(0, MAX_EVENTS_PER_PULL);

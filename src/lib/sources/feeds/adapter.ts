@@ -4,7 +4,10 @@ import type { FeedSourceId } from "@/lib/events/types";
 import type { DiscoveryAdapter } from "../adapters";
 import { coversCity } from "../registry";
 import type { SourceDefinition } from "../types";
+import { dayKey } from "@/app/_components/format";
+import { ALL_DAY_TAG } from "./common";
 import { FEED_WINDOW_DAYS, refreshFeed, type FeedOutcome } from "./ingest";
+import { feedConfigured } from "./pull";
 import { rankEvents } from "./search";
 import { FEED_SOURCES } from "./sources";
 
@@ -37,6 +40,7 @@ export function feedAdapter(source: SourceDefinition & { id: FeedSourceId }, { i
       if (!coversCity(source, query.location ?? user.city)) {
         return { listings: [], reports: [{ source: source.id, status: "unsupported_city" }] };
       }
+      if (!feedConfigured(source.id)) return { listings: [], reports: [{ source: source.id, status: "not_configured" }] };
       const outcome = await refreshWithin(refreshFeed(db, source.id, { now }), inlineMs);
       if (outcome !== "slow" && outcome.status === "not_configured") {
         return { listings: [], reports: [{ source: source.id, status: "not_configured" }] };
@@ -44,7 +48,13 @@ export function feedAdapter(source: SourceDefinition & { id: FeedSourceId }, { i
       const from = query.after ? new Date(query.after) : now;
       const windowEnd = new Date(now.getTime() + FEED_WINDOW_DAYS * DAY);
       const to = query.before ? new Date(Math.min(new Date(query.before).getTime(), windowEnd.getTime())) : windowEnd;
-      const listings = rankEvents(await getUpcomingEvents(db, [source.id], from, to), query.query).slice(0, PER_SOURCE);
+      // An all-day listing is stored at 10am but stays findable for the rest of its day.
+      const rows = (await getUpcomingEvents(db, [source.id], new Date(from.getTime() - DAY), to)).filter(
+        (e) =>
+          e.startAt >= from.toISOString() ||
+          (e.tags.includes(ALL_DAY_TAG) && dayKey(e.startAt, e.timezone) >= dayKey(from.toISOString(), e.timezone)),
+      );
+      const listings = rankEvents(rows, query.query).slice(0, PER_SOURCE);
       const failed = outcome !== "slow" && outcome.status === "error";
       return {
         listings,

@@ -1,5 +1,5 @@
 import "server-only";
-import { ALL_DAY_TAG, allDayStart, isTimeZone, MAX_EVENTS_PER_PULL, DEFAULT_TZ, type FeedEvent, type PullWindow } from "./common";
+import { ALL_DAY_TAG, allDayStart, isTimeZone, MAX_EVENTS_PER_PULL, DEFAULT_TZ, safely, type FeedEvent, type PullWindow } from "./common";
 import { fetchJson, type FetchLike } from "./http";
 import type { SeatGeekArea } from "./sources";
 import { cleanText, labelTags, safeUrl } from "./text";
@@ -82,7 +82,7 @@ export async function fetchSeatGeekEvents(
     const body = (await fetchJson(`${SG_EVENTS}?${params}`, { fetchImpl })) as { events?: unknown; meta?: { total?: unknown; per_page?: unknown } };
     if (!Array.isArray(body?.events)) throw new Error("unexpected response: no events list");
     for (const e of body.events) {
-      const event = normalizeSeatGeekEvent((e ?? {}) as SeatGeekEvent);
+      const event = safely(() => normalizeSeatGeekEvent((e ?? {}) as SeatGeekEvent), null);
       if (event) out.push(event);
     }
     const total = typeof body.meta?.total === "number" ? body.meta.total : 0;

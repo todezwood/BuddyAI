@@ -34,7 +34,8 @@ export type AlamoSchedule = {
 
 const SLUG = /^[a-z0-9-]{1,120}$/;
 
-// One row per film per day (its first showtime that day), not one per showtime.
+// One row per showtime, so a 9pm showing is still found after the 2pm one has started. Search
+// shows each film once (search.ts), at its next showing in the dates asked for.
 export function normalizeAlamoSchedule(feed: AlamoFeed, body: AlamoSchedule, window: PullWindow): NormalizedEvent[] {
   const data = body?.data;
   const cinemas = Array.isArray(data?.market) ? data.market.flatMap((m) => (Array.isArray(m?.cinemas) ? m.cinemas : [])) : [];
@@ -44,7 +45,7 @@ export function normalizeAlamoSchedule(feed: AlamoFeed, body: AlamoSchedule, win
   const presentations = new Map(
     (Array.isArray(data?.presentations) ? data.presentations : []).filter((p) => typeof p?.slug === "string").map((p) => [p.slug as string, p]),
   );
-  const firstShowing = new Map<string, { slug: string; startAt: string; date: string }>();
+  const showings = new Map<string, { slug: string; startAt: string }>();
   for (const s of Array.isArray(data?.sessions) ? data.sessions : []) {
     if (s?.cinemaId !== cinema.id || s.isHidden === true) continue;
     if (typeof s.presentationSlug !== "string" || !SLUG.test(s.presentationSlug)) continue;
@@ -53,12 +54,10 @@ export function normalizeAlamoSchedule(feed: AlamoFeed, body: AlamoSchedule, win
     if (!Number.isFinite(start.getTime())) continue;
     const startAt = start.toISOString();
     if (!inWindow(startAt, window)) continue;
-    const key = `${s.presentationSlug}|${s.businessDateClt.slice(0, 10)}`;
-    const prev = firstShowing.get(key);
-    if (!prev || startAt < prev.startAt) firstShowing.set(key, { slug: s.presentationSlug, startAt, date: s.businessDateClt.slice(0, 10) });
+    showings.set(`${s.presentationSlug}|${startAt}`, { slug: s.presentationSlug, startAt });
   }
   const out: NormalizedEvent[] = [];
-  for (const { slug, startAt, date } of firstShowing.values()) {
+  for (const { slug, startAt } of showings.values()) {
     const p = presentations.get(slug);
     const title = cleanText(p?.show?.title, 200);
     if (!title) continue;
@@ -66,7 +65,8 @@ export function normalizeAlamoSchedule(feed: AlamoFeed, body: AlamoSchedule, win
     const attributes = Array.isArray(p?.presentationAttributeSlugs) ? p.presentationAttributeSlugs : [];
     out.push({
       source: feed.source,
-      externalId: `${feed.source}:${slug}:${date}`,
+      // e.g. alamo_new_mission:paper-tiger:20261212T0200
+      externalId: `${feed.source}:${slug}:${startAt.slice(0, 16).replace(/[-:]/g, "")}`,
       title: prefix ? `${prefix}: ${title}` : title,
       url: `https://drafthouse.com/${feed.market}/show/${slug}`,
       startAt,
@@ -80,7 +80,8 @@ export function normalizeAlamoSchedule(feed: AlamoFeed, body: AlamoSchedule, win
       tags: [...new Set(["film", "movie", "cinema", "screening", ...labelTags([p?.eventType, ...attributes])])],
     });
   }
-  return capRepeats(out).slice(0, MAX_EVENTS_PER_PULL);
+  // A film can show several times a day for weeks, so the caps here are higher than other feeds'.
+  return capRepeats(out, 150).slice(0, MAX_EVENTS_PER_PULL * 3);
 }
 
 export async function fetchAlamoEvents(feed: AlamoFeed, window: PullWindow, fetchImpl?: FetchLike) {

@@ -15,6 +15,12 @@ export class FeedNotConfigured extends Error {
   name = "FeedNotConfigured";
 }
 
+// Whether a Source can run here at all (its key is set). Checked before any cached answer, so
+// removing a key turns the Source off at once.
+export function feedConfigured(id: FeedSourceId) {
+  return id !== "seatgeek" || Boolean(process.env.SEATGEEK_CLIENT_ID);
+}
+
 export type Puller = (window: PullWindow, fetchImpl?: FetchLike) => Promise<FeedEvent[]>;
 
 const tribe =
@@ -34,7 +40,8 @@ export const PULLERS: Record<FeedSourceId, Puller> = {
   alamo_new_mission: (window, fetchImpl) =>
     fetchAlamoEvents({ source: "alamo_new_mission", market: "sf", cinemaSlug: "new-mission", venue: "Alamo Drafthouse New Mission" }, window, fetchImpl),
   fort_mason: tribe("fort_mason", "https://fortmason.org", [], { venue: "Fort Mason Center" }),
-  sf_botanical_garden: tribe("sf_botanical_garden", "https://www.sfbg.org", ["outdoors", "garden", "nature"], { venue: "SF Botanical Garden" }),
+  // sfbg.org now redirects its API to Gardens of Golden Gate Park, which runs the garden.
+  sf_botanical_garden: tribe("sf_botanical_garden", "https://gggp.org", ["outdoors", "garden", "nature"], { venue: "SF Botanical Garden" }),
   jcc_sf: tribe("jcc_sf", "https://www.jccsf.org", ["community"], { venue: "JCCSF", noQuery: true }),
   sffilm: tribe("sffilm", "https://sffilm.org", ["film", "movie", "screening"]),
   ucsf: localist("ucsf", "https://calendar.ucsf.edu", ["talk"], ["Local Community"]),

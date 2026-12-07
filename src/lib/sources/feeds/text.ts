@@ -37,7 +37,7 @@ export function parsePriceCents(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value) && value >= 0) return Math.round(value * 100);
   if (typeof value !== "string") return null;
   if (/^\s*free\b/i.test(value)) return 0;
-  const amounts = [...value.matchAll(/\$\s*(\d+(?:\.\d{1,2})?)/g)].map((m) => Number(m[1]));
+  const amounts = [...value.matchAll(/\$\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?/g)].map((m) => Number(m[1].replace(/,/g, "") + (m[2] ?? "")));
   return amounts.length ? Math.round(Math.min(...amounts) * 100) : null;
 }
 
