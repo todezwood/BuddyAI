@@ -81,8 +81,24 @@ export const connections = pgTable(
 
 export const events = pgTable("events", {
   id: uuid("id").primaryKey().defaultRandom(),
+  // Plain text in the database (no CHECK); the list is TypeScript-only, so new Sources need no
+  // migration. Keep in step with EventSource (events/types.ts).
   source: text("source", {
-    enum: ["luma", "partiful", "manual", "resident_advisor", "ticketmaster"],
+    enum: [
+      "luma",
+      "partiful",
+      "manual",
+      "resident_advisor",
+      "ticketmaster",
+      "seatgeek",
+      "alamo_new_mission",
+      "fort_mason",
+      "sf_botanical_garden",
+      "jcc_sf",
+      "sffilm",
+      "ucsf",
+      "stanford",
+    ],
   }).notNull(),
   externalId: text("external_id").notNull().unique(),
   title: text("title").notNull(),
@@ -166,7 +182,20 @@ export const musicTaste = pgTable("music_taste", {
 // day and blocks (e.g. RA refusing us) are recorded instead of retried.
 export const sourceFetches = pgTable("source_fetches", {
   id: uuid("id").primaryKey().defaultRandom(),
-  source: text("source", { enum: ["resident_advisor", "ticketmaster"] }).notNull(),
+  source: text("source", {
+    enum: [
+      "resident_advisor",
+      "ticketmaster",
+      "seatgeek",
+      "alamo_new_mission",
+      "fort_mason",
+      "sf_botanical_garden",
+      "jcc_sf",
+      "sffilm",
+      "ucsf",
+      "stanford",
+    ],
+  }).notNull(),
   city: text("city").notNull(),
   status: text("status", { enum: ["ok", "blocked", "error"] }).notNull(),
   eventCount: integer("event_count").notNull().default(0),

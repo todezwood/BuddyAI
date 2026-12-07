@@ -6,9 +6,11 @@ import { coverageMatrix, coverageSummary, interestCoverage } from "../src/lib/so
 // `npm run dev`, which must stay its only owner.
 async function main() {
   const city = process.argv[2] ?? "San Francisco, CA";
-  const ticketmasterKey = Boolean(process.env.TICKETMASTER_API_KEY);
-  const rows = coverageMatrix(city, { isWorking: (s) => s.id !== "ticketmaster" || ticketmasterKey });
-  console.log(`Coverage for ${city}${ticketmasterKey ? "" : " (Ticketmaster off: no API key)"}\n`);
+  // Sources that need Buddy's own key count only when that key is set here.
+  const keys: Record<string, string> = { ticketmaster: "TICKETMASTER_API_KEY", seatgeek: "SEATGEEK_CLIENT_ID" };
+  const off = Object.entries(keys).filter(([, env]) => !process.env[env]).map(([id]) => id);
+  const rows = coverageMatrix(city, { isWorking: (s) => !off.includes(s.id) });
+  console.log(`Coverage for ${city}${off.length ? ` (off here, no key: ${off.join(", ")})` : ""}\n`);
   for (const r of rows) {
     const full = r.full.length ? r.full.join(", ") : "—";
     const partial = r.partial.length ? `  (partial: ${r.partial.join(", ")})` : "";

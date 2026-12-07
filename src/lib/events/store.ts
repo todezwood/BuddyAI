@@ -1,9 +1,9 @@
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { schema, type Db } from "@/lib/db";
 import type { EventCard } from "@/lib/chat/types";
-import type { MusicEvent, NormalizedEvent } from "./types";
+import type { EventSource, FeedSourceId, MusicEvent, NormalizedEvent } from "./types";
 
-type FetchSource = "resident_advisor" | "ticketmaster";
+type FetchSource = "resident_advisor" | "ticketmaster" | FeedSourceId;
 
 export async function upsertMusicEvents(db: Db, events: MusicEvent[]) {
   await upsertEvents(db, events);
@@ -89,6 +89,34 @@ export async function getUpcomingMusicEvents(db: Db, from: Date, to: Date): Prom
         lte(schema.events.startAt, to),
       ),
     );
+  return rows.map((r) => ({
+    source: r.source,
+    externalId: r.externalId,
+    title: r.title,
+    url: r.url,
+    startAt: r.startAt.toISOString(),
+    endAt: r.endAt?.toISOString() ?? null,
+    timezone: r.timezone,
+    venue: r.venue,
+    neighborhood: r.neighborhood,
+    priceCents: r.priceCents,
+    soldOut: r.soldOut,
+    coverUrl: r.coverUrl,
+    tags: r.tags,
+    lineup: r.lineup,
+  }));
+}
+
+// Upcoming events from the given Sources, soonest first. Each query names its Sources: the table
+// holds every Source's rows with no city column, so nothing may read it by date alone.
+export async function getUpcomingEvents(db: Db, sources: EventSource[], from: Date, to: Date, limit = 500) {
+  if (!sources.length) return [];
+  const rows = await db
+    .select()
+    .from(schema.events)
+    .where(and(inArray(schema.events.source, sources), gte(schema.events.startAt, from), lte(schema.events.startAt, to)))
+    .orderBy(schema.events.startAt)
+    .limit(limit);
   return rows.map((r) => ({
     source: r.source,
     externalId: r.externalId,

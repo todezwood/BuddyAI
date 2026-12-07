@@ -1,0 +1,61 @@
+import "server-only";
+import { getUpcomingEvents } from "@/lib/events/store";
+import type { FeedSourceId } from "@/lib/events/types";
+import type { DiscoveryAdapter } from "../adapters";
+import { coversCity } from "../registry";
+import type { SourceDefinition } from "../types";
+import { FEED_WINDOW_DAYS, refreshFeed, type FeedOutcome } from "./ingest";
+import { rankEvents } from "./search";
+import { FEED_SOURCES } from "./sources";
+
+// One adapter per feed Source, so each has its own deadline and report: a slow SeatGeek never
+// holds back Alamo's results. A search waits briefly for a due refresh, then answers from the
+// saved rows; a refresh that runs long finishes in the background for the next search.
+
+const PER_SOURCE = 12;
+const DAY = 24 * 60 * 60 * 1000;
+export const INLINE_REFRESH_MS = 6_000;
+
+async function refreshWithin(promise: Promise<FeedOutcome>, ms: number): Promise<FeedOutcome | "slow"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<"slow">((resolve) => {
+    timer = setTimeout(() => resolve("slow"), ms);
+  });
+  try {
+    return await Promise.race([promise, slow]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function feedAdapter(source: SourceDefinition & { id: FeedSourceId }, { inlineMs = INLINE_REFRESH_MS } = {}): DiscoveryAdapter {
+  return {
+    id: source.id,
+    sources: [source.id],
+    async run(query, { db, user, now = new Date() }) {
+      if (query.byMyArtists || !query.query) return { listings: [], reports: [] };
+      if (!coversCity(source, query.location ?? user.city)) {
+        return { listings: [], reports: [{ source: source.id, status: "unsupported_city" }] };
+      }
+      const outcome = await refreshWithin(refreshFeed(db, source.id, { now }), inlineMs);
+      if (outcome !== "slow" && outcome.status === "not_configured") {
+        return { listings: [], reports: [{ source: source.id, status: "not_configured" }] };
+      }
+      const from = query.after ? new Date(query.after) : now;
+      const windowEnd = new Date(now.getTime() + FEED_WINDOW_DAYS * DAY);
+      const to = query.before ? new Date(Math.min(new Date(query.before).getTime(), windowEnd.getTime())) : windowEnd;
+      const listings = rankEvents(await getUpcomingEvents(db, [source.id], from, to), query.query).slice(0, PER_SOURCE);
+      const failed = outcome !== "slow" && outcome.status === "error";
+      return {
+        listings,
+        reports: [
+          failed && !listings.length
+            ? { source: source.id, status: "error", note: "Couldn't reach it just now." }
+            : { source: source.id, status: listings.length ? "ready" : "no_results" },
+        ],
+      };
+    },
+  };
+}
+
+export const FEED_ADAPTERS: DiscoveryAdapter[] = FEED_SOURCES.map((s) => feedAdapter(s));
