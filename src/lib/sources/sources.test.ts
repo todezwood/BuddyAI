@@ -200,6 +200,21 @@ describe("find_listings by my artists, with SeatGeek", () => {
     expect(found.sources).toContainEqual(expect.objectContaining({ source: "SeatGeek", status: "ready" }));
   });
 
+  it("says SeatGeek was checked when none of the user's artists are on it", async () => {
+    vi.stubEnv("SEATGEEK_CLIENT_ID", "test-client-id-123456");
+    const { db, user } = await setup();
+    music.taste.mockResolvedValue({ status: "ok", taste: { artists: [charlotte] } });
+    music.artistEvents.mockResolvedValue({
+      matches: [{ event: raShow, matchedArtists: [charlotte], score: 1 }],
+      sources: [{ source: "resident_advisor", status: "cached" }],
+    });
+    feedPull.mockResolvedValue([seatgeekRow("3", { startAt: inDays(6), lineup: ["Someone Else"] })]);
+
+    const found = parsed((await runTool(db, user, "find_listings", { by_my_artists: true })).content);
+    expect(found.listings.map((l: { id: string }) => l.id)).toEqual(["ra:999"]);
+    expect(found.sources).toContainEqual(expect.objectContaining({ source: "SeatGeek", status: "no_results", note: expect.stringContaining("Checked") }));
+  });
+
   it("keeps one copy of a show Ticketmaster and SeatGeek both list", async () => {
     vi.stubEnv("SEATGEEK_CLIENT_ID", "test-client-id-123456");
     const { db, user } = await setup();

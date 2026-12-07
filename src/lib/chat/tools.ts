@@ -260,7 +260,8 @@ async function showCards(db: Db, input: unknown): Promise<ToolOutcome> {
   const parsed = CardsInput.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
   const ids = [...new Set(parsed.data.event_ids)];
-  const cards = await getEventCards(db, ids);
+  // Soonest first, whatever order Buddy picked them in. `shown` keeps this order for reloads.
+  const cards = (await getEventCards(db, ids)).sort((a, b) => a.startAt.localeCompare(b.startAt));
   const missing = ids.filter((id) => !cards.some((c) => c.id === id));
   if (!cards.length) return { content: `No events with ids ${missing.join(", ")}. Use ids from search results.`, isError: true };
   // history.ts reads `shown` back on reload, so only these ids ever appear as cards.

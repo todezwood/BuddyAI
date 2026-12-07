@@ -219,7 +219,10 @@ async function seatGeekArtistEvents(db: Db, user: ChatUser, artists: TasteArtist
   const report: SourceReport =
     failed && !matches.length
       ? { source: "seatgeek", status: "error", note: "Couldn't reach it just now." }
-      : { source: "seatgeek", status: matches.length ? "ready" : "no_results" };
+      : matches.length
+        ? { source: "seatgeek", status: "ready" }
+        : // With a note, so the result still says SeatGeek was checked (runFindTool hides bare no_results).
+          { source: "seatgeek", status: "no_results", note: "Checked: no concerts by the user's artists here in the next 45 days." };
   return { matches, reports: [report] };
 }
 
