@@ -21,7 +21,7 @@ const MAX_CANDIDATES = 5_000;
 const DAY = 24 * 60 * 60 * 1000;
 export const INLINE_REFRESH_MS = 6_000;
 
-async function refreshWithin(promise: Promise<FeedOutcome>, ms: number): Promise<FeedOutcome | "slow"> {
+export async function refreshWithin(promise: Promise<FeedOutcome>, ms: number): Promise<FeedOutcome | "slow"> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const slow = new Promise<"slow">((resolve) => {
     timer = setTimeout(() => resolve("slow"), ms);
