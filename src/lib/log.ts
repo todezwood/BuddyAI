@@ -21,10 +21,11 @@ export function log(tag: LogTag, message: string, fields?: Fields) {
   console.log(format(tag, message, fields));
 }
 
-// OAuth form fields and bearer headers, in case one ends up inside an error message. Short values
+// OAuth form fields, API keys sent in query strings (Ticketmaster apikey, SeatGeek client_id) and
+// bearer headers, in case one ends up inside an error message. Short values
 // ("status code: 500") are left alone; real tokens and codes are long.
 const SECRET_PATTERNS: [RegExp, string][] = [
-  [/((?:refresh_token|access_token|id_token|client_secret|code_verifier|code)["']?\s*[=:]\s*["']?)[^\s&"',}]{12,}/gi, "$1[redacted]"],
+  [/((?:refresh_token|access_token|id_token|client_secret|client_id|apikey|api_key|code_verifier|code)["']?\s*[=:]\s*["']?)[^\s&"',}]{12,}/gi, "$1[redacted]"],
   [/(Bearer\s+)[A-Za-z0-9._~+/-]{12,}=*/gi, "$1[redacted]"],
 ];
 

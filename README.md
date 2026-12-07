@@ -187,6 +187,21 @@ Without it, chat runs exactly as before.
 - **Roll back:** delete the Secret, then Republish.
 - **New Sources** get an adapter in `src/lib/sources/adapters.ts`; the tool list never changes.
 
+**Feed Sources** (`src/lib/sources/feeds/`) are pulled into the events table at most every 12–24
+hours, the first time someone searches after that window, and then searched there:
+
+| Source | Covers | How |
+|---|---|---|
+| SeatGeek | sports, concerts, theater, comedy (Bay Area) | API; needs the Secret `SEATGEEK_CLIENT_ID` (off without it) |
+| Alamo Drafthouse New Mission | movies | the undocumented schedule JSON its own site loads (terms unread; like RA, ask before a real launch) |
+| Fort Mason Center, SF Botanical Garden, JCCSF, SFFILM | arts, food, gardens, talks, film | The Events Calendar's public API |
+| UCSF, Stanford | public talks and campus arts | Localist's public API |
+
+Checked on 2026-12-06: each site's robots.txt allows Buddy's user agent on the exact endpoint
+(SeatGeek is a keyed API Buddy signed up for instead). Buddy always identifies itself (`BuddyBot/0.1`) and never works around a site that blocks it.
+Fetches are https only, time out, and are size-capped. Rows are never deleted, because plans point
+at them. These Sources only answer chat searches; Buddy's suggestions to friends don't use them.
+
 ### Calendar (`/calendar`)
 
 A month grid plus the selected day's agenda, built per request from:
@@ -236,4 +251,4 @@ Setup:
    use the Replit HTTPS URL.
 2. Under **Users Management**, add each test account's Spotify email (Development Mode allows
    5 users, and the app owner needs Spotify Premium).
-3. Add Secrets `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and optionally `TICKETMASTER_API_KEY`.
+3. Add Secrets `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and optionally `TICKETMASTER_API_KEY` and `SEATGEEK_CLIENT_ID`.

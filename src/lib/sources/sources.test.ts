@@ -10,6 +10,9 @@ import type { MusicEvent } from "@/lib/events/types";
 const luma = vi.hoisted(() => ({ search: vi.fn() }));
 const music = vi.hoisted(() => ({ taste: vi.fn(), artistEvents: vi.fn() }));
 const ingest = vi.hoisted(() => ({ refresh: vi.fn() }));
+// Feed Sources (SeatGeek, Alamo, venue calendars) are pulled by fakes too; their own tests live in
+// feeds/feeds.test.ts.
+const feedPull = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/luma/mcp", async (actual) => ({
   ...(await actual<typeof import("@/lib/luma/mcp")>()),
@@ -23,6 +26,11 @@ vi.mock("@/lib/music/service", async (actual) => ({
 vi.mock("@/lib/events/ingest", async (actual) => ({
   ...(await actual<typeof import("@/lib/events/ingest")>()),
   refreshCityMusicEvents: ingest.refresh,
+}));
+
+vi.mock("@/lib/sources/feeds/pull", async (actual) => ({
+  ...(await actual<typeof import("@/lib/sources/feeds/pull")>()),
+  PULLERS: new Proxy({}, { get: () => feedPull }),
 }));
 
 const { LumaNotConnected } = await import("@/lib/luma/mcp");
@@ -91,6 +99,7 @@ beforeEach(() => {
   music.taste.mockReset();
   music.artistEvents.mockReset();
   ingest.refresh.mockReset().mockResolvedValue([{ source: "resident_advisor", status: "cached" }]);
+  feedPull.mockReset().mockResolvedValue([]);
 });
 
 describe("find_listings parity with the original tools", () => {
@@ -244,23 +253,24 @@ describe("findListings", () => {
 
   it("routes by category and names categories nothing covers yet", async () => {
     const { db, user } = await setup();
-    const film = await findListings({ db, user }, { query: "screening", categories: ["film"] });
-    expect(film).toEqual({ listings: [], reports: [], gaps: ["film"] });
+    const travel = await findListings({ db, user }, { query: "weekend trip", categories: ["travel"] });
+    expect(travel).toEqual({ listings: [], reports: [], gaps: ["travel"] });
     expect(luma.search).not.toHaveBeenCalled();
     expect(ingest.refresh).not.toHaveBeenCalled();
   });
 });
 
 describe("coverage", () => {
-  it("matches today's San Francisco numbers (Ticketmaster off)", () => {
+  it("matches San Francisco's numbers (Ticketmaster off)", () => {
     const rows = coverageMatrix("San Francisco, CA", { isWorking: (s) => s.id !== "ticketmaster" });
-    expect(coverageSummary(rows)).toEqual({ total: 14, covered: 4, touched: 10 });
-    expect(rows.find((r) => r.category === "film")).toEqual({ category: "film", full: [], partial: [] });
+    // Full: music, nightlife, tech, community, sports (SeatGeek), film (Alamo). Only travel has nothing.
+    expect(coverageSummary(rows)).toEqual({ total: 14, covered: 6, touched: 13 });
+    expect(rows.find((r) => r.category === "travel")).toEqual({ category: "travel", full: [], partial: [] });
   });
 
   it("weights interests by level", () => {
     const rows = coverageMatrix("San Francisco, CA");
-    expect(interestCoverage([{ category: "music", level: "high" }, { category: "film", level: "low" }], rows)).toBe(0.75);
+    expect(interestCoverage([{ category: "music", level: "high" }, { category: "travel", level: "low" }], rows)).toBe(0.75);
     expect(interestCoverage([], rows)).toBeNull();
   });
 });

@@ -36,7 +36,7 @@ export const FIND_TOOLS: BetaTool[] = [
   {
     name: FIND_TOOL,
     description:
-      "Find upcoming things to do in the user's city: parties, club nights, concerts, tech meetups, food and drink events, art, talks, wellness and community events. Call it whenever the user asks what's on, wants ideas, or mentions an interest you could find something for; run several searches in one turn for different interests. Set by_my_artists to find events by artists they listen to on Spotify. Each result says which sources answered; if a source isn't connected, tell the user what the result says and use the rest. Returns listing ids for show_listing_cards.",
+      "Find upcoming things to do in the user's city: parties, club nights, concerts, sports games, movies and film screenings, tech meetups, food and drink events, art, theater and comedy, talks and classes, gardens and outdoor events, wellness and community events. Call it whenever the user asks what's on, wants ideas, or mentions an interest you could find something for; run several searches in one turn for different interests. Set by_my_artists to find events by artists they listen to on Spotify. Each result says which sources answered; if a source isn't connected, tell the user what the result says and use the rest. Returns listing ids for show_listing_cards.",
     strict: true,
     input_schema: {
       type: "object",
@@ -92,10 +92,11 @@ export async function runFindTool(db: Db, user: ChatUser, input: unknown): Promi
       byMyArtists: q.by_my_artists,
     },
   );
-  // Statuses the user can't act on (no API key yet, a city a source doesn't cover) are left out
-  // unless they carry a note, so Buddy doesn't mention them on every search.
+  // Statuses the user can't act on (no API key yet, a city a source doesn't cover, nothing
+  // matched) are left out unless they carry a note, so Buddy doesn't list a dozen sources on every
+  // search.
   const sources = result.reports
-    .filter((r) => r.note || (r.status !== "not_configured" && r.status !== "unsupported_city"))
+    .filter((r) => r.note || (r.status !== "not_configured" && r.status !== "unsupported_city" && r.status !== "no_results"))
     .map((r) => ({ source: sourceName(r.source), status: r.status, note: r.note, location: r.location }));
   return {
     content: JSON.stringify({

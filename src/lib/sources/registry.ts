@@ -1,5 +1,6 @@
 import { RA_AREAS } from "@/lib/events/ra";
 import { TM_CITIES } from "@/lib/events/ticketmaster";
+import { FEED_SOURCES } from "./feeds/sources";
 import type { SourceDefinition } from "./types";
 
 // Every Source Buddy knows, in one place. Metadata only: what each Source is, what it covers
@@ -63,6 +64,9 @@ export const SOURCES: SourceDefinition[] = [
     categories: {},
     cities: "any",
   },
+  // Pulled on a schedule into the events table: SeatGeek, Alamo Drafthouse, venue and campus
+  // calendars (feeds/sources.ts).
+  ...FEED_SOURCES,
 ];
 
 const BY_ID = new Map(SOURCES.map((s) => [s.id, s]));

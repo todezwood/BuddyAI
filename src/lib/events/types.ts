@@ -1,10 +1,37 @@
-export type EventSource = "luma" | "partiful" | "manual" | "resident_advisor" | "ticketmaster";
+// The events.source column is plain text in the database (no CHECK), so adding an id here needs
+// no migration.
+export type EventSource =
+  | "luma"
+  | "partiful"
+  | "manual"
+  | "resident_advisor"
+  | "ticketmaster"
+  | FeedSourceId;
+
+// Sources pulled into the events table by src/lib/sources/feeds.
+export type FeedSourceId =
+  | "seatgeek"
+  | "alamo_new_mission"
+  | "fort_mason"
+  | "sf_botanical_garden"
+  | "jcc_sf"
+  | "sffilm"
+  | "ucsf"
+  | "stanford";
 
 export const SOURCE_NAMES: Record<string, string> = {
   resident_advisor: "Resident Advisor",
   ticketmaster: "Ticketmaster",
   luma: "Luma",
   partiful: "Partiful",
+  seatgeek: "SeatGeek",
+  alamo_new_mission: "Alamo Drafthouse",
+  fort_mason: "Fort Mason Center",
+  sf_botanical_garden: "SF Botanical Garden",
+  jcc_sf: "JCCSF",
+  sffilm: "SFFILM",
+  ucsf: "UCSF",
+  stanford: "Stanford",
 };
 
 export type NormalizedEvent = {

@@ -9,6 +9,7 @@ import { LumaNotConnected, searchLumaEvents } from "@/lib/luma/mcp";
 import { LumaReconnectNeeded } from "@/lib/luma/oauth";
 import { findArtistEvents, loadMusicTaste } from "@/lib/music/service";
 import type { ChatUser } from "@/lib/chat/context";
+import { FEED_ADAPTERS } from "./feeds/adapter";
 import { coversCity, getSource } from "./registry";
 import type { AdapterResult, CategoryCoverage, FindQuery, ListingSummary, SourceReport } from "./types";
 
@@ -176,7 +177,7 @@ async function artistEvents(db: Db, user: ChatUser, query: FindQuery): Promise<A
   };
 }
 
-export const DISCOVERY_ADAPTERS: DiscoveryAdapter[] = [lumaAdapter, musicAdapter];
+export const DISCOVERY_ADAPTERS: DiscoveryAdapter[] = [lumaAdapter, musicAdapter, ...FEED_ADAPTERS];
 
 // What an adapter covers: the union of its Sources' categories, best level wins.
 export function adapterCoverage(adapter: DiscoveryAdapter): CategoryCoverage {
