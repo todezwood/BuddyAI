@@ -212,8 +212,25 @@ describe("find_listings by my artists, with SeatGeek", () => {
 
     const found = parsed((await runTool(db, user, "find_listings", { by_my_artists: true })).content);
     expect(found.listings.map((l: { id: string }) => l.id)).toEqual(["ra:999"]);
-    expect(found.sources).toContainEqual(expect.objectContaining({ source: "SeatGeek", status: "no_results", note: expect.stringContaining("Checked") }));
+    expect(found.sources).toContainEqual(expect.objectContaining({ source: "SeatGeek", status: "no_results", note: expect.stringContaining(`Checked SeatGeek's listings for ${user.city}`) }));
   });
+
+  it("doesn't say SeatGeek has nothing while its listings are still loading", async () => {
+    vi.stubEnv("SEATGEEK_CLIENT_ID", "test-client-id-123456");
+    const { db, user } = await setup();
+    music.taste.mockResolvedValue({ status: "ok", taste: { artists: [charlotte] } });
+    music.artistEvents.mockResolvedValue({ matches: [], sources: [{ source: "resident_advisor", status: "cached" }] });
+    // Slower than the 6s inline wait, quicker than the 10s SeatGeek timeout.
+    let done!: () => void;
+    const finished = new Promise<void>((resolve) => (done = resolve));
+    feedPull.mockImplementation(() => new Promise((resolve) => setTimeout(() => (resolve([]), done()), 7_000)));
+
+    const found = parsed((await runTool(db, user, "find_listings", { by_my_artists: true })).content);
+    const seatgeek = found.sources.find((s: { source: string }) => s.source === "SeatGeek");
+    expect(seatgeek.note).toContain("Still loading");
+    expect(seatgeek.note).not.toContain("no concerts");
+    await finished;
+  }, 15_000);
 
   it("keeps one copy of a show Ticketmaster and SeatGeek both list", async () => {
     vi.stubEnv("SEATGEEK_CLIENT_ID", "test-client-id-123456");

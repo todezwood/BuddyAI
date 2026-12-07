@@ -216,13 +216,21 @@ async function seatGeekArtistEvents(db: Db, user: ChatUser, artists: TasteArtist
   const concerts = rows.filter((e) => e.tags.includes("music") || e.tags.includes("concert"));
   const matches = matchArtistEvents(artists, concerts);
   const failed = outcome !== "slow" && outcome.status === "error";
+  // No match comes with a note, so the result still says SeatGeek was checked (runFindTool hides a
+  // bare no_results). It only claims what was checked: SeatGeek's listings for the user's city, and
+  // not yet, if they're still loading.
   const report: SourceReport =
     failed && !matches.length
       ? { source: "seatgeek", status: "error", note: "Couldn't reach it just now." }
       : matches.length
         ? { source: "seatgeek", status: "ready" }
-        : // With a note, so the result still says SeatGeek was checked (runFindTool hides bare no_results).
-          { source: "seatgeek", status: "no_results", note: "Checked: no concerts by the user's artists here in the next 45 days." };
+        : outcome === "slow"
+          ? { source: "seatgeek", status: "no_results", note: "Still loading SeatGeek's listings, so it couldn't be fully checked. Suggest asking again in a minute." }
+          : {
+              source: "seatgeek",
+              status: "no_results",
+              note: `Checked SeatGeek's listings for ${user.city}: no concerts by the user's artists in the next ${FEED_WINDOW_DAYS} days.`,
+            };
   return { matches, reports: [report] };
 }
 
