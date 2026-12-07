@@ -34,7 +34,8 @@ export function searchWords(query: string) {
   return query
     .toLowerCase()
     .replace(/['’]s\b/g, "")
-    .split(/[^a-z0-9]+/)
+    .split(/[^a-z0-9-]+/)
+    .map((w) => w.replace(/^-+|-+$/g, ""))
     .filter((w) => w.length > 1 && !FILLER.has(w));
 }
 
@@ -47,8 +48,16 @@ function wordSet(text: string[], labels: string[]) {
   return new Set([...words, ...labelWords].filter(Boolean));
 }
 
-function matches(words: Set<string>, word: string) {
+function matchesWord(words: Set<string>, word: string) {
   return words.has(word) || (word.endsWith("s") && words.has(word.slice(0, -1))) || words.has(`${word}s`);
+}
+
+// "first-run" matches the intact label; "spider-man" also matches a title split into "spider" and
+// "man". A bare "run" still never matches the label "first-run".
+function matches(words: Set<string>, term: string) {
+  if (matchesWord(words, term)) return true;
+  const parts = term.split("-").filter(Boolean);
+  return parts.length > 1 && parts.every((p) => matchesWord(words, p));
 }
 
 // Each title once, at its soonest date: a daily exhibition shouldn't fill the results.

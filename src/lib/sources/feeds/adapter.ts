@@ -16,6 +16,8 @@ import { FEED_SOURCES } from "./sources";
 // saved rows; a refresh that runs long finishes in the background for the next search.
 
 const PER_SOURCE = 12;
+// Far above what one Source keeps in its 45-day window (Alamo: up to 900 showtimes per pull).
+const MAX_CANDIDATES = 5_000;
 const DAY = 24 * 60 * 60 * 1000;
 export const INLINE_REFRESH_MS = 6_000;
 
@@ -48,12 +50,13 @@ export function feedAdapter(source: SourceDefinition & { id: FeedSourceId }, { i
       const from = query.after ? new Date(query.after) : now;
       const windowEnd = new Date(now.getTime() + FEED_WINDOW_DAYS * DAY);
       const to = query.before ? new Date(Math.min(new Date(query.before).getTime(), windowEnd.getTime())) : windowEnd;
-      // An all-day listing is stored at 10am but stays findable for the rest of its day.
-      const rows = (await getUpcomingEvents(db, [source.id], new Date(from.getTime() - DAY), to)).filter(
-        (e) =>
-          e.startAt >= from.toISOString() ||
-          (e.tags.includes(ALL_DAY_TAG) && dayKey(e.startAt, e.timezone) >= dayKey(from.toISOString(), e.timezone)),
+      // Every saved row in the window reaches the search (Alamo alone keeps hundreds of showtimes),
+      // plus today's all-day listings: stored at 10am, they stay findable for the rest of the day.
+      const upcoming = await getUpcomingEvents(db, [source.id], from, to, MAX_CANDIDATES);
+      const earlierToday = (await getUpcomingEvents(db, [source.id], new Date(from.getTime() - DAY), from, MAX_CANDIDATES)).filter(
+        (e) => e.tags.includes(ALL_DAY_TAG) && e.startAt < from.toISOString() && dayKey(e.startAt, e.timezone) >= dayKey(from.toISOString(), e.timezone),
       );
+      const rows = [...earlierToday, ...upcoming];
       const listings = rankEvents(rows, query.query).slice(0, PER_SOURCE);
       const failed = outcome !== "slow" && outcome.status === "error";
       return {

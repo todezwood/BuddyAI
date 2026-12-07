@@ -108,6 +108,7 @@ describe("text from outside Sources", () => {
     const talk = event("ucsf", "5", { title: "A conversation with Conan O'Brien", tags: ["talk"] });
     expect(rankEvents([spidey, talk], "spider-man").map((l) => l.id)).toEqual(["alamo_new_mission:4"]);
     expect(rankEvents([spidey, talk], "O'Brien").map((l) => l.id)).toEqual(["ucsf:5"]);
+    expect(rankEvents([filmRow, heart], "first-run").map((l) => l.id)).toEqual(["alamo_new_mission:2"]);
   });
 });
 
@@ -405,6 +406,16 @@ describe("searching feed Sources", () => {
     ]);
     const nextDay = new Date("2026-12-08T16:00:00.000Z"); // 8am Pacific, still inside the refresh window
     expect((await feedAdapter(source("fort_mason")).run({ query: "art" }, { db, user, now: nextDay })).listings).toEqual([]);
+  });
+
+  it("searches every saved showtime, not just the first few hundred", async () => {
+    const busy = Array.from({ length: 700 }, (_, i) =>
+      event("alamo_new_mission", `busy${i}`, { title: `Busy Film ${i % 6}`, startAt: new Date(NOW.getTime() + (i + 1) * 60_000).toISOString(), tags: ["film"] }),
+    );
+    const unique = event("alamo_new_mission", "unique", { title: "Unique Feature", startAt: "2026-12-20T03:00:00.000Z", tags: ["film"] });
+    const { db, user } = await seeded([...busy, unique]);
+    const found = await feedAdapter(source("alamo_new_mission")).run({ query: "unique feature" }, { db, user, now: NOW });
+    expect(found.listings.map((l) => l.id)).toEqual(["alamo_new_mission:unique"]);
   });
 
   it("answers a vague question with the soonest things, inside the dates asked for", async () => {
