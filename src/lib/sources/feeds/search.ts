@@ -38,11 +38,17 @@ export function searchWords(query: string) {
     .filter((w) => w.length > 1 && !FILLER.has(w));
 }
 
-// Matches on the word or its plural/singular ("movies" finds "movie").
-function matches(text: string, word: string) {
-  if (text.includes(word)) return true;
-  if (word.endsWith("s") && word.length > 3) return text.includes(word.slice(0, -1));
-  return false;
+// Whole words, singular or plural: "movies" finds "movie", but "art" never finds "heart" and
+// "run" never finds "first-run".
+// Titles and venues split into words; a Source's labels keep their hyphens ("first-run").
+function wordSet(text: string[], labels: string[]) {
+  const words = text.join(" ").toLowerCase().split(/[^a-z0-9]+/);
+  const labelWords = labels.flatMap((l) => l.toLowerCase().split(/\s+/)).map((w) => w.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ""));
+  return new Set([...words, ...labelWords].filter(Boolean));
+}
+
+function matches(words: Set<string>, word: string) {
+  return words.has(word) || (word.endsWith("s") && words.has(word.slice(0, -1))) || words.has(`${word}s`);
 }
 
 // Each title once, at its soonest date: a daily exhibition shouldn't fill the results.
@@ -56,13 +62,17 @@ function onePerTitle<T extends { e: NormalizedEvent }>(ranked: T[]) {
   });
 }
 
+// A vague question ("what's on this weekend") gets only the soonest few from each feed Source, so
+// a busy calendar can't crowd out Luma and the music Sources.
+export const VAGUE_PER_SOURCE = 3;
+
 export function rankEvents(events: (NormalizedEvent & { lineup?: string[] })[], query: string): ListingSummary[] {
   const words = searchWords(query);
   const soonest = [...events].sort((a, b) => a.startAt.localeCompare(b.startAt));
-  if (!words.length) return onePerTitle(soonest.map((e) => ({ e }))).map(({ e }) => summarizeFeedEvent(e));
+  if (!words.length) return onePerTitle(soonest.map((e) => ({ e }))).slice(0, VAGUE_PER_SOURCE).map(({ e }) => summarizeFeedEvent(e));
   const ranked = soonest
     .map((e) => {
-      const text = [e.title, e.venue ?? "", ...e.tags, ...(e.lineup ?? [])].join(" ").toLowerCase();
+      const text = wordSet([e.title, e.venue ?? "", ...(e.lineup ?? [])], e.tags);
       const score = words.filter((w) => (w === "free" ? e.priceCents === 0 : matches(text, w))).length;
       return { e, score };
     })

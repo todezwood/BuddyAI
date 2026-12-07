@@ -2,8 +2,11 @@ import type { FeedSourceId } from "@/lib/events/types";
 import type { SourceDefinition } from "../types";
 
 // The Sources Buddy pulls into its events table on a schedule (src/lib/sources/feeds). Metadata
-// only, safe to import anywhere. Each was checked on 2026-12-06: robots.txt allows the exact
-// endpoint for Buddy's user agent, and it answers with dated events.
+// only, safe to import anywhere. Checked on 2026-12-06:
+// - SeatGeek: a keyed API Buddy signed up for (its robots.txt is for crawlers, not API clients).
+// - Alamo Drafthouse: the undocumented JSON its own site loads; robots.txt allows it, terms unread
+//   (the same standing as Resident Advisor: fine for the prototype, ask before a real launch).
+// - The rest: public APIs of The Events Calendar and Localist; robots.txt allows each endpoint.
 
 export type SeatGeekArea = { lat: number; lon: number; rangeMiles: number };
 

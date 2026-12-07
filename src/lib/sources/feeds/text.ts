@@ -43,17 +43,18 @@ export function parsePriceCents(value: unknown): number | null {
 
 // Search words for a Source's own labels ("Hands-on Horticulture", "nba"), plus the interest
 // category they belong to, so a search for "food" or "sports" finds them.
+// Whole words only: "nfl" must not match "influenza", nor "brew" "Hebrew", nor "park" "Parkinson's".
 const CATEGORY_HINTS: [RegExp, string[]][] = [
-  [/culinar|food|dining|restaurant|cook|market/i, ["food"]],
-  [/wine|beer|cocktail|drink|brew/i, ["drinks"]],
-  [/\bart|exhibit|gallery|museum|craft|theat|dance|comedy|opera|ballet|broadway|literat|poetry/i, ["arts"]],
-  [/film|cinema|movie|screening/i, ["film"]],
-  [/music|concert|jazz|orchestra|symphony/i, ["music"]],
-  [/talk|lecture|class|workshop|learn|academ|research|symposium|seminar|book|author|horticult/i, ["learning"]],
-  [/fitness|yoga|wellbeing|wellness|pilates|\brunning\b|run club|workout|zumba/i, ["fitness"]],
-  [/garden|nature|outdoor|hike|park|walk/i, ["outdoors"]],
-  [/family|community|celebrat|festival|holiday|hanukkah|christmas/i, ["community"]],
-  [/sport|nba|nfl|mlb|nhl|mls|wnba|ncaa|basketball|baseball|football|hockey|soccer/i, ["sports"]],
+  [/\b(?:culinary|food|foods|dining|restaurants?|cooking|cook|markets?|farmers)\b/i, ["food"]],
+  [/\b(?:wine|wines|beer|beers|cocktails?|drinks?|brew(?:ery|eries|ing|s)?|tasting)\b/i, ["drinks"]],
+  [/\b(?:arts?|exhibits?|exhibitions?|gallery|galleries|museums?|crafts?|theat(?:er|re)|dance|comedy|opera|ballet|broadway|literature|poetry|sculpture)\b/i, ["arts"]],
+  [/\b(?:films?|cinema|movies?|screenings?)\b/i, ["film"]],
+  [/\b(?:music|concerts?|jazz|orchestra|symphony)\b/i, ["music"]],
+  [/\b(?:talks?|lectures?|class(?:es)?|workshops?|learning|academia|research|symposium|seminars?|books?|authors?|horticulture)\b/i, ["learning"]],
+  [/\b(?:fitness|yoga|wellbeing|wellness|pilates|running|run club|workouts?|zumba)\b/i, ["fitness"]],
+  [/\b(?:gardens?|gardening|nature|outdoors?|hikes?|hiking|parks?|walks?)\b/i, ["outdoors"]],
+  [/\b(?:family|families|community|celebrations?|festivals?|holiday|holidays|hanukkah|christmas)\b/i, ["community"]],
+  [/\b(?:sports?|nba|nfl|mlb|nhl|mls|wnba|ncaa|basketball|baseball|football|hockey|soccer)\b/i, ["sports"]],
 ];
 
 export function labelTags(labels: unknown[]): string[] {

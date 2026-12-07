@@ -73,6 +73,22 @@ describe("text from outside Sources", () => {
     expect(labelTags(["nba", "basketball"])).toEqual(expect.arrayContaining(["nba", "basketball", "sports"]));
     expect(labelTags(["Culinary"])).toContain("food");
     expect(labelTags(["first-run"])).not.toContain("fitness");
+    expect(labelTags(["Influenza Update"])).not.toContain("sports");
+    expect(labelTags(["Conflict Resolution"])).not.toContain("sports");
+    expect(labelTags(["Hebrew Class"])).not.toContain("drinks");
+    expect(labelTags(["Hebrew Class"])).toContain("learning");
+    expect(labelTags(["Parkinson's Research"])).not.toContain("outdoors");
+    expect(labelTags(["Marketing Workshop"])).not.toContain("food");
+    expect(labelTags(["Facebook Live"])).not.toContain("learning");
+  });
+
+  it("searches whole words only", () => {
+    const heart = event("ucsf", "1", { title: "Advances in Heart Disease", tags: ["talk"] });
+    const filmRow = event("alamo_new_mission", "2", { title: "Paper Tiger", tags: ["film", "first-run"] });
+    const gallery = event("fort_mason", "3", { title: "Winter Gallery Night", tags: ["arts"] });
+    expect(rankEvents([heart, filmRow, gallery], "art").map((l) => l.id)).toEqual(["fort_mason:3"]);
+    expect(rankEvents([heart, filmRow, gallery], "run")).toEqual([]);
+    expect(rankEvents([filmRow], "films").map((l) => l.id)).toEqual(["alamo_new_mission:2"]);
   });
 });
 
@@ -320,6 +336,11 @@ describe("searching feed Sources", () => {
     const adapter = feedAdapter(source("alamo_new_mission"));
     const vague = await adapter.run({ query: "what's on this weekend" }, { db, user, now: NOW });
     expect(vague.listings.map((l) => l.id)).toEqual(["alamo_new_mission:paper-tiger:2026-12-11"]);
+    // A busy feed gives a vague question only its soonest few.
+    const many = Array.from({ length: 8 }, (_, i) => event("alamo_new_mission", `m${i}`, { title: `Film ${i}`, tags: ["film"] }));
+    const busy = await seeded(many);
+    expect((await adapter.run({ query: "anything fun" }, { db: busy.db, user: busy.user, now: NOW })).listings).toHaveLength(3);
+    expect((await adapter.run({ query: "film" }, { db: busy.db, user: busy.user, now: NOW })).listings).toHaveLength(8);
     const later = await adapter.run({ query: "movie", after: "2026-12-18T00:00:00-08:00", before: "2026-12-22T00:00:00-08:00" }, { db, user, now: NOW });
     expect(later.listings.map((l) => l.id)).toEqual(["alamo_new_mission:paper-tiger:2026-12-20"]);
   });
