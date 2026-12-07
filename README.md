@@ -118,7 +118,7 @@ renders on several threads, which is why it goes through the server.
 | `npm test` | Vitest suite (runs against in-memory PGlite) |
 | `npm run typecheck` | Generates Next route types, then `tsc --noEmit` |
 | `npm run db:generate` | Create a migration after editing `src/lib/db/schema.ts` |
-| `npm run db:migrate` | Apply migrations (runs automatically before `dev` and `start`) |
+| `npm run db:migrate` | Apply migrations to the development or local database (runs automatically before `dev`, never on production start) |
 | `npm run coverage [city]` | Which interest categories Buddy can find things for, by Source. With `DATABASE_URL` set, also the share of users' interests covered (read-only) |
 
 ## Deploy on Replit
@@ -132,6 +132,12 @@ renders on several threads, which is why it goes through the server.
    deployment.
 4. Add `${APP_URL}/api/auth/google/callback` as a redirect URI on the Google OAuth client.
 5. Deploy. `.replit` builds with `npm run build` and starts with `npm run start`.
+
+Production startup deliberately does not run database migrations. Replit copies the
+development database's schema onto the production database when you publish. Replaying the
+Drizzle migration history at startup can try to create tables that publishing already created,
+and the app then exits before the web server starts. Keep `npm run db:migrate` for development
+and local databases; don't add it to the production build or start.
 
 ### Updating the live app
 
@@ -149,14 +155,14 @@ other way), run `npm run db:migrate` once by hand, then Republish.
 
 ### Database is missing a table
 
-`npm run db:migrate` (and every start, through `prestart`) checks that the database has every
-table and column in `src/lib/db/schema.ts`, and refuses to start when one is missing. It names
-what is missing and which database it checked:
+`npm run db:migrate` checks that the database has every table and column in
+`src/lib/db/schema.ts`, and fails when one is missing. It names what is missing and which
+database it checked:
 
-- **Production Database** (the published app's logs): production gets its schema from the
-  Development Database on Republish. In the Replit Shell, run `npm run db:migrate`. When it ends
-  with `migrations applied, schema matches`, the Development Database is complete; click
-  **Republish** and check the deployment logs show the same line.
+- **Production Database** (the published app fails with `relation "..." does not exist`):
+  production gets its schema from the Development Database on Republish. In the Replit Shell, run
+  `npm run db:migrate`. When it ends with `migrations applied, schema matches`, the Development
+  Database is complete; click **Republish**.
 - **Development Database** (the Replit Shell): its migrations are recorded as applied, so running
   them again does nothing. Find the file in `drizzle/` that adds each missing table or column, run
   those statements on the Development Database (Replit's Database tool has a SQL runner), then run

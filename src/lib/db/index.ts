@@ -54,9 +54,8 @@ export const db: Db = new Proxy({} as Db, {
   },
 });
 
-// Any number, the same in every process: Autoscale can start several instances at once, and
-// each runs prestart's migration. The lock makes them take turns, so none of them fails on a
-// table another one is creating.
+// Any number, the same in every process: two migration runs at once (two shells, or a dev server
+// and a manual run) take turns instead of one failing on a table the other is creating.
 const MIGRATION_LOCK = 72_014_431;
 
 export async function runMigrations() {
