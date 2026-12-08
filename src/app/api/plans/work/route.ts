@@ -7,7 +7,7 @@ import { logError } from "@/lib/log";
 import { getOnboardingStage } from "@/lib/profile/store";
 
 // Sent by an open chat alongside its notice poll, one at a time. It moves the agent network
-// forward a little, inside the request: on Replit Autoscale only requests get CPU, so open chats
+// forward a little, inside the request: on Cloud Run only requests get CPU, so open chats
 // are what keep negotiations moving between cron ticks. Kept apart from the notice poll so a
 // slow step (a calendar read, a model call) never holds back notices already there.
 export async function POST() {

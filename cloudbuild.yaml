@@ -1,0 +1,9 @@
+# Builds the production image. Run by scripts/deploy.sh, which passes _APP_URL and _IMAGE.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "--build-arg", "APP_URL=${_APP_URL}", "-t", "${_IMAGE}", "."]
+images:
+  - ${_IMAGE}
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1200s

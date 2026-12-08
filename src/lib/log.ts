@@ -1,4 +1,4 @@
-// Tagged one-line logs, so Replit's deploy logs can be filtered by area, e.g. "[luma]".
+// Tagged one-line logs, so Cloud Run's logs can be filtered by area, e.g. "[luma]".
 // Never pass tokens, OAuth codes or verifiers as fields.
 
 export type LogTag = "auth" | "db" | "onboarding" | "friends" | "luma" | "music" | "chat" | "calendar" | "agents" | "voice" | "sources";

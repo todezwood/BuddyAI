@@ -17,10 +17,10 @@ function authorized(request: Request) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-// Called every few minutes by a Replit Scheduled Deployment:
-//   curl -fsS -X POST -H "x-cron-secret: $CRON_SECRET" "$APP_URL/api/agents/tick"
+// Called every 5 minutes by the Cloud Scheduler job buddy-tick, which sends:
+//   POST $APP_URL/api/agents/tick  with header  x-cron-secret: $CRON_SECRET
 // Expires stale plans, queues each person's daily scout, and runs queued agent steps.
-// ?probe=1 also logs from after() 20 seconds later, to check whether Autoscale keeps running
+// ?probe=1 also logs from after() 20 seconds later, to check whether the host keeps running
 // work after the response is sent.
 export async function POST(request: Request) {
   if (!authorized(request)) return new Response("Forbidden", { status: 403 });
