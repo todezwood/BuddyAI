@@ -169,15 +169,17 @@ are never logged.
    direct host is IPv6-only. Save Supabase's CA certificate as `certs/supabase-ca.crt`.
 4. Secret Manager: `database-url` (the pooler URI plus
    `?sslmode=verify-full&sslrootcert=certs/supabase-ca.crt`), `session-password`,
-   `anthropic-api-key`, `google-client-secret`, `spotify-client-secret`. The service account
-   `buddy-run` has `roles/secretmanager.secretAccessor`.
+   `anthropic-api-key`, `google-client-secret`, `spotify-client-secret`, `SPOTIFY_CLIENT_ID`,
+   `SEATGEEK_CLIENT_ID`, `DEEPGRAM_API_KEY`. The service account `buddy-run` has
+   `roles/secretmanager.secretAccessor`. Each secret is mapped to the env var of the same meaning
+   with `gcloud run services update buddy --update-secrets NAME=secret:latest`. A new secret
+   version only takes effect on the next revision (any deploy or update).
 5. Artifact Registry repository `buddy` in `us-west1`, with a cleanup policy that keeps the 2
-   newest images.
+   newest images. The Cloud Build source bucket deletes uploads after 7 days.
 6. The service runs with `--max-instances 1 --timeout 900 --memory 1Gi` and request-based billing.
-   Plain env vars: `APP_URL`, `DATABASE_POOL_MAX=5`, `SOURCES_V2`, `GOOGLE_ENABLE_GMAIL_SEND`,
-   `GOOGLE_CLIENT_ID`, `SPOTIFY_CLIENT_ID`, `TICKETMASTER_API_KEY`, `SEATGEEK_CLIENT_ID`,
-   `DEEPGRAM_API_KEY`, `GOOGLE_MAPS_API_KEY`, `CRON_SECRET`. On Cloud Run, the app refuses to
-   start without `DATABASE_URL` or `APP_URL`.
+   Plain env vars: `APP_URL`, `DATABASE_POOL_MAX=5`, `SOURCES_V2=1`, `GOOGLE_ENABLE_GMAIL_SEND`,
+   `GOOGLE_CLIENT_ID`, `GOOGLE_MAPS_API_KEY`, `CRON_SECRET`, and `TICKETMASTER_API_KEY` once there
+   is one. On Cloud Run, the app refuses to start without `DATABASE_URL` or `APP_URL`.
 7. Cloud Scheduler job `buddy-tick`: every 5 minutes, `POST $APP_URL/api/agents/tick` with header
    `x-cron-secret: $CRON_SECRET`. Don't `describe` the job without a `--format` that leaves out
    headers, because the output would print the secret.
