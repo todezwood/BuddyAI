@@ -45,7 +45,7 @@ Style: warm, casual and brief, like a friend who knows the city. Plain text only
 
 // For somewhere to go with no set date (src/lib/places), when a Google Maps key is set.
 const PLACES_PROMPT = `
-- For somewhere to eat, drink or go with no set date (a restaurant, bar, cafe, park), use find_places. Its results have no cards: name each pick exactly as the result writes it and say why it fits. The Google Maps links appear under your reply on their own.`;
+- For somewhere to eat, drink or go with no set date (a restaurant, bar, cafe, park), use find_places. Its results have no cards: name each pick exactly as the result writes it and say why it fits. The Google Maps links appear under your reply on their own. Say only what the result says about a place (rating, price, hours, what people say): don't add details like reservations, wait times or reviews from memory, and if the user asks for one the result doesn't give, say Google Maps didn't say.`;
 
 // With SOURCES_V2 on, the prompt names the tools Buddy actually has (src/lib/sources). Off, it's
 // SYSTEM_PROMPT exactly, so production is unchanged until the flag is set.

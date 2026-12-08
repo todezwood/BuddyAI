@@ -224,6 +224,29 @@ describe("chat tools", () => {
     expect((await runTool(db, user, "show_event_cards", { event_ids: ["luma:nope"] })).isError).toBe(true);
   });
 
+  it("shows cards soonest first, whatever order Buddy gave", async () => {
+    const { db, user } = await setup();
+    const event = (id: string, startAt: string) => ({
+      source: "luma" as const,
+      externalId: `luma:${id}`,
+      title: id,
+      url: `https://luma.com/${id}`,
+      startAt,
+      endAt: null,
+      timezone: "America/Los_Angeles",
+      venue: null,
+      neighborhood: null,
+      priceCents: null,
+      soldOut: false,
+      coverUrl: null,
+      tags: [],
+    });
+    await upsertEvents(db, [event("wed", "2026-12-10T03:00:00.000Z"), event("thu", "2026-12-11T03:00:00.000Z"), event("tue", "2026-12-09T03:00:00.000Z")]);
+    const shown = await runTool(db, user, "show_event_cards", { event_ids: ["luma:wed", "luma:thu", "luma:tue"] });
+    expect(shown.cards?.map((c) => c.title)).toEqual(["tue", "wed", "thu"]);
+    expect(JSON.parse(shown.content).shown).toEqual(["luma:tue", "luma:wed", "luma:thu"]);
+  });
+
   it("returns approved cards of accepted friends only, never Full Profiles", async () => {
     const { db, user, jordan, sam } = await setup();
     expect((await runTool(db, user, "get_friend_cards", {})).content).toContain("no friends");
