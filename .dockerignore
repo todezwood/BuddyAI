@@ -1,0 +1,13 @@
+# Never send secrets or local state into the image build.
+.env*
+!.env.example
+.pglite
+.next
+node_modules
+.git
+.claude
+test-reports
+coverage
+brand
+*.tsbuildinfo
+.DS_Store

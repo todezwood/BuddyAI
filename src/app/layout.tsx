@@ -15,9 +15,8 @@ const fraunces = Fraunces({
 });
 
 // Link previews (iMessage, Slack, WhatsApp…) need absolute image URLs. This metadata is
-// baked in at build time, and APP_URL may not be set during Replit's build step, so the
-// fallback is the production origin rather than localhost.
-const siteUrl = process.env.APP_URL || "https://buddy-ai-toddezwood.replit.app";
+// baked in at build time; the Dockerfile refuses to build without APP_URL.
+const siteUrl = process.env.APP_URL || "http://localhost:3000";
 const title = "Buddy: plans with friends, minus the group chat";
 const description =
   "Your Buddy finds things you'll love, checks with your friends' Buddies, and finds a time that works. You just say yes.";

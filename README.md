@@ -95,7 +95,7 @@ mascot, Figtree and Fraunces type, and writing rules. Start with
 
 ## Stack
 
-Next.js 16 (App Router) · TypeScript · Drizzle ORM · Postgres (Replit) / PGlite (local, tests)
+Next.js 16 (App Router) · TypeScript · Drizzle ORM · Postgres (Supabase, on Cloud Run) / PGlite (local, tests)
 · Google OAuth + Calendar · Claude API · Vitest · CircleCI · CodeRabbit · Intercom (chat add-on)
 
 ## Run locally
@@ -121,56 +121,76 @@ renders on several threads, which is why it goes through the server.
 | `npm run db:migrate` | Apply migrations to the development or local database (runs automatically before `dev`, never on production start) |
 | `npm run coverage [city]` | Which interest categories Buddy can find things for, by Source. With `DATABASE_URL` set, also the share of users' interests covered (read-only) |
 
-## Deploy on Replit
+## Deploy on Cloud Run
 
-1. Import this GitHub repo into Replit.
-2. Add a PostgreSQL database (sets `DATABASE_URL`).
-3. Add Secrets: `APP_URL` (the deployment URL), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
-   `SESSION_PASSWORD`, `ANTHROPIC_API_KEY`.
-   The build also reads `APP_URL` for link previews (`og:image`). If it's missing then,
-   they fall back to `https://buddy-ai-toddezwood.replit.app`, so set it for any other
-   deployment.
-4. Add `${APP_URL}/api/auth/google/callback` as a redirect URI on the Google OAuth client.
-5. Deploy. `.replit` builds with `npm run build` and starts with `npm run start`.
+Production runs on Google Cloud Run (project `buddyai-516820`, service `buddy`, region
+`us-west1`) with a Supabase Free Postgres database. The public URL is
+**https://buddy-303987941016.us-west1.run.app**. Share only this one: Cloud Run also answers on a
+hashed `*.a.run.app` URL, where Google sign-in fails because `APP_URL` is the URL above.
 
-Production startup deliberately does not run database migrations. Replit copies the
-development database's schema onto the production database when you publish. Replaying the
-Drizzle migration history at startup can try to create tables that publishing already created,
-and the app then exits before the web server starts. Keep `npm run db:migrate` for development
-and local databases; don't add it to the production build or start.
+### Deploying
 
-### Updating the live app
+```bash
+npm run deploy
+```
 
-Replit keeps a separate **Production Database** and, when you publish, copies the
-**Development Database**'s schema onto it. A new migration therefore has to be applied to the
-development database *before* publishing, or production ends up without the new tables (the
-app then fails with `relation "..." does not exist`). Every update:
+`scripts/deploy.sh` builds the image with Cloud Build (`cloudbuild.yaml`, `Dockerfile`), applies
+database migrations to Supabase, then releases the new image and sends it all traffic. Only the
+image changes; env vars, secrets and service settings stay as they are. It refuses to run with
+uncommitted changes, or unless the gcloud configuration `buddy` points at `buddyai-516820`.
 
-1. In the Replit Shell: `npm run update`. It pulls `main` from GitHub and runs `npm run db:migrate`
-   only when the update changes files under `drizzle/`; otherwise it says it skipped migrating.
-2. Click **Republish**.
+Migrations run on every deploy (they are idempotent and take an advisory lock), before the
+release. Keep them **additive**: add tables and columns, don't drop or rename them in the same
+release, so the running version keeps working while a deploy is in progress and after a rollback.
 
-If the app ever reports a missing table anyway (for example after a migration was pulled some
-other way), run `npm run db:migrate` once by hand, then Republish.
+### Rollback
+
+```bash
+CLOUDSDK_ACTIVE_CONFIG_NAME=buddy gcloud run revisions list --service buddy --region us-west1
+CLOUDSDK_ACTIVE_CONFIG_NAME=buddy gcloud run services update-traffic buddy --region us-west1 --to-revisions REVISION=100
+```
+
+The next `npm run deploy` moves traffic back to the newest revision.
+
+### Logs
+
+Cloud Console → Cloud Run → buddy → Logs, or
+`CLOUDSDK_ACTIVE_CONFIG_NAME=buddy gcloud run services logs read buddy --region us-west1`.
+App log lines are tagged by area (`[auth]`, `[onboarding]`, `[luma]`, `[agents] tick`) and carry
+the Buddy user ID, plus the Anthropic `request_id` when a Claude call fails. Tokens and OAuth codes
+are never logged.
+
+### One-time setup (already done; for a new project)
+
+1. `gcloud config configurations create buddy`, then set `account`, `project` and `run/region`.
+2. Enable the Cloud Run, Cloud Build, Artifact Registry, Secret Manager and Cloud Scheduler APIs.
+3. Supabase: create a project with the Data API turned off. Use the **session pooler**
+   connection string (port 5432). The transaction pooler breaks the migration lock, and the
+   direct host is IPv6-only. Save Supabase's CA certificate as `certs/supabase-ca.crt`.
+4. Secret Manager: `database-url` (the pooler URI plus
+   `?sslmode=verify-full&sslrootcert=certs/supabase-ca.crt`), `session-password`,
+   `anthropic-api-key`, `google-client-secret`, `spotify-client-secret`. The service account
+   `buddy-run` has `roles/secretmanager.secretAccessor`.
+5. Artifact Registry repository `buddy` in `us-west1`, with a cleanup policy that keeps the 2
+   newest images.
+6. The service runs with `--max-instances 1 --timeout 900 --memory 1Gi` and request-based billing.
+   Plain env vars: `APP_URL`, `DATABASE_POOL_MAX=5`, `SOURCES_V2`, `GOOGLE_ENABLE_GMAIL_SEND`,
+   `GOOGLE_CLIENT_ID`, `SPOTIFY_CLIENT_ID`, `TICKETMASTER_API_KEY`, `SEATGEEK_CLIENT_ID`,
+   `DEEPGRAM_API_KEY`, `GOOGLE_MAPS_API_KEY`, `CRON_SECRET`. On Cloud Run, the app refuses to
+   start without `DATABASE_URL` or `APP_URL`.
+7. Cloud Scheduler job `buddy-tick`: every 5 minutes, `POST $APP_URL/api/agents/tick` with header
+   `x-cron-secret: $CRON_SECRET`. Don't `describe` the job without a `--format` that leaves out
+   headers, because the output would print the secret.
+8. OAuth redirect URIs: `${APP_URL}/api/auth/google/callback` (Google; also add the host as an
+   authorized domain) and `${APP_URL}/api/auth/spotify/callback` (Spotify).
 
 ### Database is missing a table
 
 `npm run db:migrate` checks that the database has every table and column in
-`src/lib/db/schema.ts`, and fails when one is missing. It names what is missing and which
-database it checked:
-
-- **Production Database** (the published app fails with `relation "..." does not exist`):
-  production gets its schema from the Development Database on Republish. In the Replit Shell, run
-  `npm run db:migrate`. When it ends with `migrations applied, schema matches`, the Development
-  Database is complete; click **Republish**.
-- **Development Database** (the Replit Shell): its migrations are recorded as applied, so running
-  them again does nothing. Find the file in `drizzle/` that adds each missing table or column, run
-  those statements on the Development Database (Replit's Database tool has a SQL runner), then run
-  `npm run db:migrate` again until it ends with `migrations applied, schema matches`. Then Republish.
-
-Logs: in Replit, **Tools → Publishing → Logs**. App log lines are tagged by area (`[auth]`,
-`[onboarding]`, `[luma]`) and carry the Buddy user ID, plus the Anthropic `request_id` when a
-Claude call fails. Tokens and OAuth codes are never logged.
+`src/lib/db/schema.ts`, and fails when one is missing. Its migrations are then already recorded
+as applied, so running them again does nothing. Find the file in `drizzle/` that adds each missing
+table or column, run those statements in Supabase's SQL editor, then run the migration again until
+it ends with `migrations applied, schema matches`.
 
 ## Event data
 
@@ -277,7 +297,7 @@ Matching is exact on normalized artist names, so Buddy never pitches the wrong a
 Setup:
 1. Create an app at developer.spotify.com with the Web API. Add
    `${APP_URL}/api/auth/spotify/callback` as a redirect URI. Spotify rejects `localhost`, so
-   use the Replit HTTPS URL.
+   use the deployed HTTPS URL.
 2. Under **Users Management**, add each test account's Spotify email (Development Mode allows
    5 users, and the app owner needs Spotify Premium).
 3. Add Secrets `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and optionally `TICKETMASTER_API_KEY` and `SEATGEEK_CLIENT_ID`.

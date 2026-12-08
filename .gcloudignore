@@ -1,0 +1,15 @@
+# What `gcloud builds submit` uploads. Without this file gcloud falls back to .gitignore;
+# listing everything here keeps .env.local from ever being uploaded.
+.gcloudignore
+.env*
+!.env.example
+.pglite
+.next
+node_modules
+.git
+.claude
+test-reports
+coverage
+brand
+*.tsbuildinfo
+.DS_Store

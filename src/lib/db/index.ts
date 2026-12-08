@@ -13,10 +13,15 @@ export type Db = ReturnType<typeof drizzlePglite<typeof schema>>;
 
 const MIGRATIONS = { migrationsFolder: "drizzle" };
 
-// DATABASE_URL in production (Replit Postgres) and under `npm run dev`, where pglite-server
+// DATABASE_URL in production (Supabase Postgres) and under `npm run dev`, where pglite-server
 // owns the local .pglite directory and speaks the Postgres protocol. Scripts and tests
 // without DATABASE_URL open PGlite directly.
 function createDb(): Db {
+  // On Cloud Run (K_SERVICE is set) a missing DATABASE_URL would otherwise mean a throwaway PGlite
+  // database on the instance's in-memory disk.
+  if (!process.env.DATABASE_URL && process.env.K_SERVICE) {
+    throw new Error("DATABASE_URL is not set on this deployment.");
+  }
   if (process.env.DATABASE_URL) {
     const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
@@ -87,7 +92,7 @@ export async function runMigrations() {
 
 // Every table and column schema.ts declares, as the database must have them. Drizzle's migrator
 // only compares the newest migration's timestamp with its journal, so it can't tell when a table
-// is missing anyway (Replit copying the dev schema onto prod did exactly that once).
+// is missing anyway (Replit, our old host, once copied a schema onto prod and did exactly that).
 export function expectedColumns() {
   return (Object.values(schema) as unknown[])
     .filter((value) => is(value, PgTable))

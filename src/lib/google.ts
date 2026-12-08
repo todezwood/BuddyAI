@@ -19,6 +19,8 @@ export const GOOGLE_SCOPES = [
 const GOOGLE_TIMEOUT_MS = 15_000;
 
 export function appUrl() {
+  // On Cloud Run (K_SERVICE is set) a missing APP_URL would send every OAuth redirect to localhost.
+  if (!process.env.APP_URL && process.env.K_SERVICE) throw new Error("APP_URL is not set on this deployment.");
   return (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 }
 

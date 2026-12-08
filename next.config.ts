@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 
 // Sent with every response in production. No Content-Security-Policy yet: Next's inline scripts
 // and the remote images (Google avatars, event covers) need a nonce-based policy to go with it.
-// Framing is only blocked in production, because Replit's workspace previews the dev server in
-// an iframe. Permissions-Policy keeps the microphone for voice chat on this origin only.
+// Framing is only blocked in production, so dev-server previews that use an iframe keep
+// working. Permissions-Policy keeps the microphone for voice chat on this origin only.
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

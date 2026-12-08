@@ -7,7 +7,7 @@ import { claim, complete, fail, findExhausted, markFailed, type Task } from "./q
 import { surface, type SurfaceKind } from "./surface";
 
 // Runs queued agent steps. Called from requests (the chat's notice poll, the cron tick, and
-// after() when work is enqueued): on Replit Autoscale only an incoming request gets CPU, so
+// after() when work is enqueued): on Cloud Run only an incoming request gets CPU, so
 // there is no always-on worker. Each call works until its deadline, then leaves the rest.
 
 async function run(db: Db, deps: AgentDeps, task: Task) {
