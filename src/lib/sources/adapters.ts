@@ -229,7 +229,9 @@ async function seatGeekArtistEvents(db: Db, user: ChatUser, artists: TasteArtist
           : {
               source: "seatgeek",
               status: "no_results",
-              note: `Checked SeatGeek's listings for ${user.city}: no concerts by the user's artists in the next ${FEED_WINDOW_DAYS} days.`,
+              // SeatGeek's pull is paged and can stop short of the full window, so "none of the
+              // listings Buddy has", not "no concerts".
+              note: `Checked SeatGeek's listings for ${user.city}: none of the upcoming concerts Buddy has from it are by the user's artists.`,
             };
   return { matches, reports: [report] };
 }
