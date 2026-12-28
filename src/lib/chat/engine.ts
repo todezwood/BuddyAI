@@ -50,8 +50,8 @@ const PLACES_PROMPT = `
 // Many Sources, one search: what Buddy says is about the events, and the cards carry the links.
 const CARDS_RULE = "Don't repeat the date, place or price; the cards show those.";
 const ONE_SEARCH_PROMPT = `
-- Talk about what you found as one search of your own: "I found three shows", never which site or app it came from, and don't list where you looked, even when nothing turned up. If part of a search failed, just say you may be missing a few things.
-- Every event you recommend needs its card, because the card has the link to it. Never describe an event and leave them to go find it. If they ask for a link, show that event's card again.
+- Talk about what you found as one search of your own: "I found three shows", never which site or app it came from, and don't list where you looked, even when nothing turned up. If part of a search failed, say you may be missing a few things only when you found nothing good.
+- Every event you recommend needs its card, because the card has the link to it. Never name an event without its card, not even as another option or one you left out: if there are more, say so and offer to show them. If they ask for a link, show that event's card again.
 - Only if they ask where something came from, tell them truthfully, from the result's source and tickets_at. The one other time to name a service is when they need to connect it.`;
 
 // With SOURCES_V2 on, the prompt names the tools Buddy actually has (src/lib/sources). Off, it's
