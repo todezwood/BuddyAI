@@ -7,6 +7,7 @@ import { groupByDay } from "@/lib/calendar/merge";
 import { getCalendarMonth, type CalendarWarning } from "@/lib/calendar/service";
 import { db } from "@/lib/db";
 import { AppShell, Loading } from "../_components/app-shell";
+import { JamBaseCredit } from "../_components/jambase-credit";
 import { DayAgenda } from "./day-agenda";
 import { MonthGrid } from "./month-grid";
 import { calendarHref, KIND_STYLES, type CalendarState } from "./view";
@@ -109,6 +110,7 @@ async function CalendarView({ searchParams }: { searchParams: SearchParams }) {
       <p className="text-sm text-ink-muted">
         Plans your Buddy agrees with friends show up here once both agents settle on a time.
       </p>
+      {items.some((i) => i.jambase) ? <JamBaseCredit /> : null}
     </>
   );
 }

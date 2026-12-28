@@ -7,7 +7,7 @@ import { coverageMatrix, coverageSummary, interestCoverage } from "../src/lib/so
 async function main() {
   const city = process.argv[2] ?? "San Francisco, CA";
   // Sources that need Buddy's own key count only when that key is set here.
-  const keys: Record<string, string> = { ticketmaster: "TICKETMASTER_API_KEY", seatgeek: "SEATGEEK_CLIENT_ID" };
+  const keys: Record<string, string> = { ticketmaster: "TICKETMASTER_API_KEY", seatgeek: "SEATGEEK_CLIENT_ID", jambase: "JAMBASE_API_KEY" };
   const off = Object.entries(keys).filter(([, env]) => !process.env[env]).map(([id]) => id);
   const rows = coverageMatrix(city, { isWorking: (s) => !off.includes(s.id) });
   console.log(`Coverage for ${city}${off.length ? ` (off here, no key: ${off.join(", ")})` : ""}\n`);

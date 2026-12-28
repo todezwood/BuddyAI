@@ -374,6 +374,76 @@ describe("findListings", () => {
   });
 });
 
+// JamBase lists many of the same shows as RA and SeatGeek.
+describe("JamBase in find_listings", () => {
+  const jambaseRow = (id: string, overrides: Partial<MusicEvent> = {}): MusicEvent => ({
+    ...raShow,
+    source: "jambase",
+    externalId: `jambase:${id}`,
+    title: "Charlotte de Witte",
+    url: `https://link.dice.fm/${id}`,
+    priceCents: null,
+    tags: ["concert", "music", "techno"],
+    ...overrides,
+  });
+  const inDays = (n: number, hours = 0) => new Date(Date.now() + n * 86_400_000 + hours * 3_600_000).toISOString();
+  const charlotte = { spotifyId: "sp1", name: "Charlotte de Witte", weight: 1, sources: ["followed" as const], genres: [] };
+
+  beforeEach(() => {
+    vi.stubEnv("SEATGEEK_CLIENT_ID", "");
+    vi.stubEnv("JAMBASE_API_KEY", "jbd_test_abcdefghijkl");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("shows another Source's listing for the same show, once, and says where tickets are only as data", async () => {
+    const { db, user } = await setup();
+    luma.search.mockResolvedValue({ resolvedLocation: null, events: [] });
+    // Same local evening, half an hour apart: doors on one, showtime on the other.
+    const noon = new Date(inDays(10));
+    noon.setUTCHours(20, 0, 0, 0);
+    const later = new Date(noon.getTime() + 1_800_000).toISOString();
+    await upsertEvents(db, [{ ...raShow, startAt: noon.toISOString() }]);
+    feedPull.mockResolvedValue([jambaseRow("1", { startAt: later }), jambaseRow("2", { startAt: inDays(20), lineup: ["Someone Else"], title: "Someone Else techno" })]);
+
+    const found = parsed((await runTool(db, user, "find_listings", { query: "techno" })).content);
+    expect(found.listings.map((l: { id: string }) => l.id).sort()).toEqual(["jambase:2", "ra:999"]);
+    expect(found.listings.find((l: { id: string }) => l.id === "jambase:2")).toMatchObject({ source: "JamBase", tickets_at: "DICE" });
+    expect(JSON.stringify(found)).not.toContain('"show"');
+  });
+
+  it("adds shows by the user's artists, without repeating RA's", async () => {
+    const { db, user } = await setup();
+    const start = new Date(inDays(10));
+    start.setUTCHours(20, 0, 0, 0);
+    music.taste.mockResolvedValue({ status: "ok", taste: { artists: [charlotte] } });
+    music.artistEvents.mockResolvedValue({
+      matches: [{ event: { ...raShow, startAt: start.toISOString() }, matchedArtists: [charlotte], score: 1 }],
+      sources: [{ source: "resident_advisor", status: "cached" }],
+    });
+    feedPull.mockResolvedValue([jambaseRow("1", { startAt: new Date(start.getTime() + 1_800_000).toISOString() }), jambaseRow("2", { startAt: inDays(20) })]);
+
+    const found = parsed((await runTool(db, user, "find_listings", { by_my_artists: true })).content);
+    expect(found.listings.map((l: { id: string }) => l.id).sort()).toEqual(["jambase:2", "ra:999"]);
+  });
+
+  it("won't show a card for a show that was taken down", async () => {
+    const { db, user } = await setup();
+    await upsertEvents(db, [jambaseRow("1", { tags: ["concert", "unavailable"] }), jambaseRow("2")]);
+    process.env.SOURCES_V2 = "1";
+    const outcome = await runTool(db, user, "show_listing_cards", { listing_ids: ["jambase:1", "jambase:2"] });
+    delete process.env.SOURCES_V2;
+    expect(outcome.cards?.map((c) => c.id)).toEqual(["jambase:2"]);
+  });
+
+  it("tells Buddy to talk about events, not sources, only with SOURCES_V2 on", () => {
+    expect(systemPrompt()).toBe(SYSTEM_PROMPT);
+    process.env.SOURCES_V2 = "1";
+    expect(systemPrompt()).toContain("one search of your own");
+    expect(systemPrompt()).toContain("Only if they ask where something came from");
+    delete process.env.SOURCES_V2;
+  });
+});
+
 describe("coverage", () => {
   it("matches San Francisco's numbers (Ticketmaster off)", () => {
     const rows = coverageMatrix("San Francisco, CA", { isWorking: (s) => s.id !== "ticketmaster" });

@@ -1,4 +1,5 @@
 import type { GoogleCalendarEvent } from "@/lib/google";
+import { JAMBASE_CREDIT } from "@/lib/events/links";
 import type { ArtistEventMatch } from "@/lib/music/match";
 import { addDays, daysBetween, localDayKey } from "./dates";
 
@@ -22,6 +23,8 @@ export type CalendarItem = {
   badge: string | null;
   detail: string | null;
   soldOut: boolean;
+  // A plan for an event from JamBase, whose terms ask for a credit on the page.
+  jambase?: true;
 };
 
 // A scheduled plan, as read from invitations + negotiations + events.
@@ -61,6 +64,13 @@ export function findLumaLink(...texts: (string | null | undefined)[]): string | 
   return null;
 }
 
+// A plan Buddy wrote to Google Calendar for a JamBase event (agents/coordinator.ts, finalize): its
+// ticket link. Only events with the id Buddy gives its plans count, and only an https link.
+export function findJamBasePlanLink(e: GoogleCalendarEvent): string | null {
+  if (!/^bp[0-9a-f]{32}$/.test(e.id) || !e.description?.includes(JAMBASE_CREDIT)) return null;
+  return e.description.match(/^Tickets \/ RSVP: (https:\/\/[^\s"'<>]+)$/m)?.[1] ?? null;
+}
+
 function emptyItem(): Pick<CalendarItem, "location" | "url" | "badge" | "detail" | "soldOut"> {
   return { location: null, url: null, badge: null, detail: null, soldOut: false };
 }
@@ -91,6 +101,7 @@ function spread(base: Omit<Internal, "id" | "dayKey">, idBase: string, days: str
 export function toItemsFromGoogle(events: GoogleCalendarEvent[], timeZone: string, range?: DayRange): Internal[] {
   return events.flatMap((e) => {
     const luma = findLumaLink(e.location, e.description);
+    const jambase = findJamBasePlanLink(e);
     const base = {
       ...emptyItem(),
       kind: "google" as const,
@@ -98,8 +109,9 @@ export function toItemsFromGoogle(events: GoogleCalendarEvent[], timeZone: strin
       title: googleTitle(e),
       timeZone,
       location: e.location && e.location !== luma ? e.location : null,
-      url: luma ?? e.htmlLink ?? null,
+      url: luma ?? jambase ?? e.htmlLink ?? null,
       badge: luma ? "Luma" : null,
+      ...(jambase ? { jambase: true as const } : {}),
       text: googleText(e),
     };
     const id = `google:${e.id}`;
@@ -226,8 +238,8 @@ export function mergeCalendar({
 
 // Drop the matching-only fields; `text` can hold a Google event's description.
 function publicItem(item: Internal): CalendarItem {
-  const { id, kind, title, dayKey, allDay, start, end, timeZone, location, url, badge, detail, soldOut } = item;
-  return { id, kind, title, dayKey, allDay, start, end, timeZone, location, url, badge, detail, soldOut };
+  const { id, kind, title, dayKey, allDay, start, end, timeZone, location, url, badge, detail, soldOut, jambase } = item;
+  return { id, kind, title, dayKey, allDay, start, end, timeZone, location, url, badge, detail, soldOut, ...(jambase ? { jambase } : {}) };
 }
 
 function escapeRegExp(text: string) {

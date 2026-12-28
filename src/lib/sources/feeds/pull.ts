@@ -3,6 +3,7 @@ import type { FeedSourceId } from "@/lib/events/types";
 import { fetchAlamoEvents } from "./alamo";
 import { DEFAULT_TZ, type FeedEvent, type PullWindow } from "./common";
 import type { FetchLike } from "./http";
+import { fetchJamBaseEvents } from "./jambase";
 import { fetchLocalistEvents } from "./localist";
 import { fetchSeatGeekEvents } from "./seatgeek";
 import { SG_AREAS } from "./sources";
@@ -18,10 +19,15 @@ export class FeedNotConfigured extends Error {
 // Whether a Source can run here at all (its key is set). Checked before any cached answer, so
 // removing a key turns the Source off at once.
 export function feedConfigured(id: FeedSourceId) {
-  return id !== "seatgeek" || Boolean(process.env.SEATGEEK_CLIENT_ID);
+  if (id === "seatgeek") return Boolean(process.env.SEATGEEK_CLIENT_ID);
+  if (id === "jambase") return Boolean(process.env.JAMBASE_API_KEY?.trim());
+  return true;
 }
 
-export type Puller = (window: PullWindow, fetchImpl?: FetchLike) => Promise<FeedEvent[]>;
+// save: keeps events before the pull ends. complete: every event the Source has was read, so saved
+// ones that weren't among them are gone.
+export type PullHooks = { save: (events: FeedEvent[]) => Promise<void>; complete: () => void };
+export type Puller = (window: PullWindow, fetchImpl?: FetchLike, hooks?: PullHooks) => Promise<FeedEvent[]>;
 
 const tribe =
   (source: FeedSourceId, baseUrl: string, tags: string[], options: { venue?: string; noQuery?: boolean } = {}): Puller =>
@@ -46,4 +52,9 @@ export const PULLERS: Record<FeedSourceId, Puller> = {
   sffilm: tribe("sffilm", "https://sffilm.org", ["film", "movie", "screening"]),
   ucsf: localist("ucsf", "https://calendar.ucsf.edu", ["talk"], ["Local Community"]),
   stanford: localist("stanford", "https://events.stanford.edu", [], ["Everyone", "General Public"]),
+  jambase: async (window, fetchImpl, hooks) => {
+    const key = process.env.JAMBASE_API_KEY?.trim();
+    if (!key) throw new FeedNotConfigured();
+    return fetchJamBaseEvents({ key, area: SG_AREAS["san francisco"], window, fetchImpl, onPage: hooks?.save, onComplete: hooks?.complete });
+  },
 };

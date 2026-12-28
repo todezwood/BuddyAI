@@ -58,7 +58,7 @@ function AgendaItem({ item }: { item: CalendarItem }) {
         {item.location ? <p className="truncate text-sm text-ink-muted">{item.location}</p> : null}
         {item.detail ? <p className="text-sm">{item.detail}</p> : null}
         {item.url ? (
-          <a href={item.url} target="_blank" rel="noreferrer" className="w-fit text-sm text-accent-deep underline underline-offset-2">
+          <a href={item.url} target="_blank" rel="nofollow noreferrer" className="w-fit text-sm text-accent-deep underline underline-offset-2">
             {linkText(item)} ↗
           </a>
         ) : null}
@@ -68,7 +68,8 @@ function AgendaItem({ item }: { item: CalendarItem }) {
 }
 
 function linkText(item: CalendarItem) {
-  if (item.kind === "suggested") return `${item.soldOut ? "Sales ended" : "Tickets"} on ${item.badge}`;
+  if (item.kind === "suggested") return item.soldOut ? "Sales ended · View event" : "View event";
+  if (item.jambase) return "View event";
   if (item.kind === "plan") return "Event page";
   return item.badge ? `Open on ${item.badge}` : "Open in Google Calendar";
 }

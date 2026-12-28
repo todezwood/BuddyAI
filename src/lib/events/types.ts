@@ -17,7 +17,8 @@ export type FeedSourceId =
   | "jcc_sf"
   | "sffilm"
   | "ucsf"
-  | "stanford";
+  | "stanford"
+  | "jambase";
 
 export const SOURCE_NAMES: Record<string, string> = {
   resident_advisor: "Resident Advisor",
@@ -32,7 +33,12 @@ export const SOURCE_NAMES: Record<string, string> = {
   sffilm: "SFFILM",
   ucsf: "UCSF",
   stanford: "Stanford",
+  jambase: "JamBase",
 };
+
+// On a saved event that was cancelled, postponed or taken down. Rows are never deleted (plans point
+// at them), so this hides one from searches instead.
+export const UNAVAILABLE_TAG = "unavailable";
 
 export type NormalizedEvent = {
   source: EventSource;

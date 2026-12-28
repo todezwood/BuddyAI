@@ -4,7 +4,9 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { MAX_MESSAGE_CHARS, type ChatFrame, type ChatItem, type EventCard, type PickerView } from "@/lib/chat/types";
 import { directionsUrl, type PlaceSource } from "@/lib/places/sources";
 import { BuddyAvatar } from "../_components/buddy-avatar";
-import { formatPrice, formatWhen, SOURCE_NAMES } from "../_components/format";
+import { EventImage } from "../_components/event-image";
+import { formatPrice, formatWhen } from "../_components/format";
+import { JamBaseCredit } from "../_components/jambase-credit";
 import { startOver } from "./actions";
 import { FriendPicker } from "./friend-picker";
 import { PlanNotice } from "./plan-notice";
@@ -31,14 +33,21 @@ export function BuddyChat({
   initialItems,
   initialNotices = [],
   voiceEnabled = false,
+  jambaseEnabled = false,
 }: {
   initialItems: ChatItem[];
   initialNotices?: PlacedNotice[];
   voiceEnabled?: boolean;
+  jambaseEnabled?: boolean;
 }) {
   const [items, setItems] = useState(initialItems);
   // Plans with friends that Buddy surfaced, placed between chat items (src/lib/agents).
   const { notices, updatePlan, clearNotices } = usePlanNotices(initialNotices, items.length);
+  // Its data can be in replies, cards or plan notices, so one credit covers the page.
+  const showJamBase =
+    jambaseEnabled ||
+    items.some((i) => i.kind === "cards" && i.cards.some((c) => c.source === "jambase")) ||
+    notices.some((n) => n.plan?.event?.source === "jambase");
   const latestForPlan = new Map(notices.map((n) => [n.plan?.id ?? n.id, n.id]));
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -204,6 +213,7 @@ export function BuddyChat({
             )}
           </div>
         ) : null}
+        {showJamBase ? <JamBaseCredit /> : null}
       </div>
     </>
   );
@@ -217,17 +227,18 @@ function Cards({ cards }: { cards: EventCard[] }) {
         const price = formatPrice(card.priceCents);
         return (
           <li key={card.id} className="flex animate-pop-in gap-4 rounded-card border border-line bg-surface p-4">
-            {card.coverUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={card.coverUrl} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
-            ) : null}
+            {card.coverUrl ? <EventImage src={card.coverUrl} source={card.source} /> : null}
             <div className="flex min-w-0 flex-col gap-1">
-              <p className="font-medium">{card.title}</p>
+              <p className="font-medium">
+                <a href={card.url} target="_blank" rel="nofollow noreferrer" className="hover:underline">
+                  {card.title}
+                </a>
+              </p>
               <p className="text-sm text-ink-muted">
                 {[formatWhen(card.startAt, card.timezone), place, price].filter(Boolean).join(" · ")}
               </p>
-              <a href={card.url} target="_blank" rel="noreferrer" className="w-fit text-sm text-accent-deep underline underline-offset-2">
-                {card.soldOut ? "Sold out" : `View on ${SOURCE_NAMES[card.source] ?? card.source}`} ↗
+              <a href={card.url} target="_blank" rel="nofollow noreferrer" className="w-fit text-sm text-accent-deep underline underline-offset-2">
+                {card.unavailable ? "No longer listed · " : card.soldOut ? "Sold out · " : null}View event ↗
               </a>
             </div>
           </li>

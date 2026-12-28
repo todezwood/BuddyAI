@@ -11,10 +11,12 @@ import { getFriendCards } from "@/lib/friends/store";
 import { findArtistEvents } from "@/lib/music/service";
 import { getSpotifyConnection } from "@/lib/music/store";
 import { getOnboardingStage } from "@/lib/profile/store";
+import { feedConfigured } from "@/lib/sources/feeds/pull";
+import { sourcesV2Enabled } from "@/lib/sources/chat-tool";
 import { voiceConfigured } from "@/lib/voice/deepgram";
 import { AppShell, Loading } from "../_components/app-shell";
 import { BuddyAvatar } from "../_components/buddy-avatar";
-import { formatWhen, SOURCE_NAMES } from "../_components/format";
+import { formatWhen } from "../_components/format";
 import { BuddyChat } from "./buddy-chat";
 
 // Talking with your Buddy: it opens with what it found, then you can ask it anything and it
@@ -68,7 +70,7 @@ async function Conversation() {
         </Bubble>
       )}
       {/* Voice is read here, after the cookie check, so it's decided per request rather than at build. */}
-      <BuddyChat initialItems={items} initialNotices={notices} voiceEnabled={voiceConfigured()} />
+      <BuddyChat initialItems={items} initialNotices={notices} voiceEnabled={voiceConfigured()} jambaseEnabled={sourcesV2Enabled() && feedConfigured("jambase")} />
     </div>
   );
 }
@@ -91,8 +93,8 @@ async function ArtistPitches({ userId, city }: { userId: string; city: string })
           <strong>{matchedArtists.map((a) => a.name).join(" & ")}</strong>{" "}
           {matchedArtists.length > 1 ? "are" : "is"} playing {event.venue ?? "nearby"},{" "}
           {formatWhen(event.startAt, event.timezone)}. Want to go?{" "}
-          <a href={event.url} target="_blank" rel="noreferrer" className="text-accent-deep underline underline-offset-2">
-            Tickets on {SOURCE_NAMES[event.source] ?? event.source} ↗
+          <a href={event.url} target="_blank" rel="nofollow noreferrer" className="text-accent-deep underline underline-offset-2">
+            View event ↗
           </a>
         </Bubble>
       ))}

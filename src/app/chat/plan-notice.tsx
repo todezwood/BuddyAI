@@ -3,7 +3,8 @@
 import { useState } from "react";
 import type { PlanView } from "@/lib/agents/store";
 import { BuddyAvatar, type BuddyPose } from "../_components/buddy-avatar";
-import { formatPrice, SOURCE_NAMES } from "../_components/format";
+import { EventImage } from "../_components/event-image";
+import { formatPrice } from "../_components/format";
 import type { PlacedNotice } from "./use-plan-notices";
 
 type Step = { at: string; who: string; text: string };
@@ -94,10 +95,7 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
         <p className="text-xs text-ink-muted">Your Buddy found this</p>
       ) : null}
       <div className="flex gap-4">
-        {plan.event?.coverUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={plan.event.coverUrl} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
-        ) : null}
+        {plan.event?.coverUrl ? <EventImage src={plan.event.coverUrl} source={plan.event.source} /> : null}
         <div className="flex min-w-0 flex-col gap-1">
           <p className="font-medium">{plan.event?.title ?? plan.title}</p>
           <p className="text-sm text-ink-muted">
@@ -107,8 +105,8 @@ function PlanCard({ plan, onPlan }: { plan: PlanView; onPlan: (plan: PlanView) =
             <p className="text-sm text-ink-muted">With {plan.others.join(", ")}</p>
           ) : null}
           {plan.event ? (
-            <a href={plan.event.url} target="_blank" rel="noreferrer" className="w-fit text-sm text-accent-deep underline underline-offset-2">
-              {SOURCE_NAMES[plan.event.source] ?? "Details"} ↗
+            <a href={plan.event.url} target="_blank" rel="nofollow noreferrer" className="w-fit text-sm text-accent-deep underline underline-offset-2">
+              {plan.event.unavailable ? "No longer listed · " : null}View event ↗
             </a>
           ) : null}
         </div>

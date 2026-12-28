@@ -2,6 +2,7 @@ import "server-only";
 import { logError } from "@/lib/log";
 import { adapterCoverage, DISCOVERY_ADAPTERS, type AdapterContext, type DiscoveryAdapter } from "./adapters";
 import { CATEGORY_LIST } from "./coverage";
+import { preferOtherSources } from "./same-show";
 import type { Category, FindQuery, ListingSummary, SourceReport } from "./types";
 
 export const MAX_LISTINGS = 16;
@@ -78,7 +79,11 @@ export async function findListings(
     }),
   );
   return {
-    listings: interleave(results.map((r) => r.listings), MAX_LISTINGS),
+    listings: interleave(preferOtherSources(results.map((r) => r.listings)), MAX_LISTINGS).map((l) => {
+      const listing = { ...l };
+      delete listing.show;
+      return listing;
+    }),
     reports: results.flatMap((r) => r.reports),
     gaps: coverageGaps(query.categories, adapters),
   };

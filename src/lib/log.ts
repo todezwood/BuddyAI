@@ -26,6 +26,7 @@ export function log(tag: LogTag, message: string, fields?: Fields) {
 // ("status code: 500") are left alone; real tokens and codes are long.
 const SECRET_PATTERNS: [RegExp, string][] = [
   [/((?:refresh_token|access_token|id_token|client_secret|client_id|apikey|api_key|code_verifier|code)["']?\s*[=:]\s*["']?)[^\s&"',}]{12,}/gi, "$1[redacted]"],
+  [/\bjbd_[A-Za-z0-9_-]{6,}/g, "jbd_[redacted]"],
   [/(Bearer\s+)[A-Za-z0-9._~+/-]{12,}=*/gi, "$1[redacted]"],
 ];
 

@@ -55,7 +55,15 @@ export type ListingSummary = {
   soldOut?: boolean;
   going?: number;
   artists?: string[];
+  // Where the link sells tickets ("DICE"), for when someone asks where an event came from.
+  tickets_at?: string;
+  // Only for spotting the same show from two Sources (find.ts), which removes it before Buddy sees
+  // the listing.
+  show?: ShowKey;
 };
+
+// Which show a listing is: its local day and who's playing, normalized.
+export type ShowKey = { day: string; artists: string[] };
 
 export type FindQuery = {
   query?: string;

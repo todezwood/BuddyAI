@@ -90,6 +90,19 @@ describe("toItemsFromGoogle", () => {
     expect(timed).toEqual([]);
   });
 
+  it("links a Buddy plan for a JamBase event to its tickets, and nothing pretending to be one", () => {
+    const description = "Tickets / RSVP: https://link.dice.fm/x\nPlanned by your Buddies.\nConcert data by JamBase";
+    const id = `bp${"0a".repeat(16)}`;
+    const htmlLink = "https://calendar.google.com/x";
+    const [plan] = mergeCalendar({ google: toItemsFromGoogle([g(id, { description, htmlLink })], TZ) });
+    expect(plan).toMatchObject({ url: "https://link.dice.fm/x", jambase: true });
+    for (const e of [g("someone-elses", { description, htmlLink }), g(id, { description: description.replace("https:", "javascript:"), htmlLink })]) {
+      const [item] = toItemsFromGoogle([e], TZ);
+      expect(item.url).toBe(htmlLink);
+      expect(item.jambase).toBeUndefined();
+    }
+  });
+
   it("badges Luma RSVPs and links to the Luma page", () => {
     const [item] = toItemsFromGoogle(
       [g("luma", { location: "https://lu.ma/abc123", description: "Get up-to-date information at: https://lu.ma/abc123", htmlLink: "https://calendar.google.com/x" })],

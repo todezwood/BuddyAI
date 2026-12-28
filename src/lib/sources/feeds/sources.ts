@@ -6,6 +6,7 @@ import type { SourceDefinition } from "../types";
 // - SeatGeek: a keyed API Buddy signed up for (its robots.txt is for crawlers, not API clients).
 // - Alamo Drafthouse: the undocumented JSON its own site loads; robots.txt allows it, terms unread
 //   (the same standing as Resident Advisor: fine for the prototype, ask before a real launch).
+// - JamBase: a keyed API Buddy signed up for; its terms ask for the credit in events/links.ts.
 // - The rest: public APIs of The Events Calendar and Localist; robots.txt allows each endpoint.
 
 export type SeatGeekArea = { lat: number; lon: number; rangeMiles: number };
@@ -14,7 +15,7 @@ const BAY_AREA: SeatGeekArea = { lat: 37.7749, lon: -122.4194, rangeMiles: 20 };
 // One pull covers the whole Bay Area, so every city here shares it.
 export const SG_AREAS: Record<string, SeatGeekArea> = { "san francisco": BAY_AREA, oakland: BAY_AREA, berkeley: BAY_AREA };
 
-type FeedSource = SourceDefinition & { id: FeedSourceId; refreshHours: number };
+type FeedSource = SourceDefinition & { id: FeedSourceId; refreshHours: number; maxPullsPerDay?: number };
 
 const SF = ["san francisco"];
 
@@ -98,5 +99,18 @@ export const FEED_SOURCES: FeedSource[] = [
     categories: { learning: "partial", arts: "partial" },
     cities: ["palo alto", "stanford", "menlo park", "mountain view"],
     refreshHours: 24,
+  },
+  {
+    id: "jambase",
+    name: "JamBase",
+    tier: "built_in",
+    roles: ["discovery"],
+    access: "server_key",
+    categories: { music: "partial", nightlife: "partial" },
+    cities: Object.keys(SG_AREAS),
+    refreshHours: 24,
+    // Its calls cost money past a monthly quota: 3 pulls of at most 8 pages stay under it even if
+    // every one fails and is retried.
+    maxPullsPerDay: 3,
   },
 ];
