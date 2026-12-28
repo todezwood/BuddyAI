@@ -5,7 +5,7 @@ import { log } from "@/lib/log";
 import { DEFAULT_TZ, isTimeZone, safely, type FeedEvent, type PullWindow } from "./common";
 import { fetchJson, type FetchLike } from "./http";
 import type { SeatGeekArea } from "./sources";
-import { cleanText, safeUrl } from "./text";
+import { cleanText, decodeEntities, safeUrl } from "./text";
 
 // JamBase Data (data.jambase.com): licensed concert listings from DICE, See Tickets, Tixr, AXS,
 // Ticketmaster and others. Buddy's key goes in a header and is never sent past a redirect.
@@ -41,6 +41,9 @@ export type JamBaseEvent = {
   location?: { name?: unknown; address?: { "x-timezone"?: unknown } | null } | null;
 };
 
+// Some names arrive encoded twice ("Big Sandy &amp;amp; His Fly-Rite Boys").
+const text = (value: unknown, max: number) => cleanText(typeof value === "string" ? decodeEntities(value) : value, max);
+
 const list = <T>(value: unknown) => (Array.isArray(value) ? value : []) as T[];
 
 // JamBase asks for its links to be used exactly as sent, so the original string is kept, not the
@@ -56,14 +59,14 @@ function realTime(value: unknown): string | null {
 }
 
 function genreTags(performers: Performer[]) {
-  const genres = performers.flatMap((p) => list<unknown>(p?.genre)).map((g) => cleanText(g, 40)?.toLowerCase().replace(/-/g, " "));
+  const genres = performers.flatMap((p) => list<unknown>(p?.genre)).map((g) => text(g, 40)?.toLowerCase().replace(/-/g, " "));
   return genres.flatMap((g) => (!g ? [] : g === "edm" ? ["edm", "electronic", "dance"] : [g]));
 }
 
 export function normalizeJamBaseEvent(e: JamBaseEvent): FeedEvent | null {
   if (typeof e.identifier !== "string" || !/^jambase:\d+$/.test(e.identifier)) return null;
-  const venue = cleanText(e.location?.name, 120);
-  const fullTitle = cleanText(e["x-customTitle"], 200) ?? cleanText(e.name, 200);
+  const venue = text(e.location?.name, 120);
+  const fullTitle = text(e["x-customTitle"], 200) ?? text(e.name, 200);
   const local = realTime(e.startDate) ?? realTime(e.doorTime);
   // A resale link is never used: without a primary seller, JamBase's own event page is.
   const primary = list<Offer>(e.offers).filter((o) => o?.category === "ticketingLinkPrimary");
@@ -91,7 +94,7 @@ export function normalizeJamBaseEvent(e: JamBaseEvent): FeedEvent | null {
     soldOut: false,
     coverUrl: safeUrl(e.image),
     tags: [...new Set(["concert", "music", "live music", ...genreTags(performers).slice(0, 12), ...(off ? [UNAVAILABLE_TAG] : [])])],
-    lineup: performers.map((p) => cleanText(p?.name, 120)).filter((n): n is string => n !== null).slice(0, MAX_LINEUP),
+    lineup: performers.map((p) => text(p?.name, 120)).filter((n): n is string => n !== null).slice(0, MAX_LINEUP),
   };
 }
 

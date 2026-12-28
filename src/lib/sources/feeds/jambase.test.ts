@@ -89,6 +89,13 @@ describe("reading a JamBase event", () => {
     expect(ny.startAt).toBe("2027-01-09T01:00:00.000Z");
   });
 
+  it("decodes names, including ones encoded twice", () => {
+    for (const name of ["Big Sandy & His Boys", "Big Sandy &amp; His Boys", "Big Sandy &amp;amp; His Boys"]) {
+      const e = normalizeJamBaseEvent(show(1, { name: `${name} at The Knockout`, performer: [{ name }] }))!;
+      expect([e.title, e.lineup?.[0]]).toEqual(["Big Sandy & His Boys", "Big Sandy & His Boys"]);
+    }
+  });
+
   it("never makes up a time: uses doors, or skips the event", () => {
     expect(normalizeJamBaseEvent(show(1, { startDate: "2027-01-08", doorTime: "2027-01-08T19:00:00" }))!.startAt).toBe("2027-01-09T03:00:00.000Z");
     expect(normalizeJamBaseEvent(show(1, { startDate: "2027-01-08T00:00:00", doorTime: "2027-01-08T19:00:00" }))!.startAt).toBe("2027-01-09T03:00:00.000Z");

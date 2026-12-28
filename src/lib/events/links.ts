@@ -13,6 +13,7 @@ const TICKET_SITES: Record<string, string> = {
   "tixr.com": "Tixr",
   "seetickets.us": "See Tickets",
   "seetickets.com": "See Tickets",
+  "seeticketsusa.us": "See Tickets",
   "etix.com": "Etix",
   "seatgeek.com": "SeatGeek",
 };
