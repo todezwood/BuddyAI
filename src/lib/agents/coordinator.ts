@@ -1,5 +1,7 @@
 import { and, eq, gt, inArray, like, lt, or, sql } from "drizzle-orm";
 import { schema, type Db } from "@/lib/db";
+import { JAMBASE_CREDIT } from "@/lib/events/links";
+import { UNAVAILABLE_TAG } from "@/lib/events/types";
 import type { PlanSlot } from "@/lib/db/schema";
 import { getFriendCards } from "@/lib/friends/store";
 import { log, logError } from "@/lib/log";
@@ -376,7 +378,8 @@ export async function startPlan(db: Db, deps: AgentDeps, input: StartPlanInput):
       .select()
       .from(schema.events)
       .where(isUuid ? eq(schema.events.id, input.eventRef) : eq(schema.events.externalId, input.eventRef));
-    if (!event) return { kind: "event_not_found" };
+    // Cancelled or taken down since it was found: nothing to invite anyone to.
+    if (!event || event.tags.includes(UNAVAILABLE_TAG)) return { kind: "event_not_found" };
     if (event.startAt.getTime() <= now.getTime() + LEAD_MS) return { kind: "event_passed" };
   }
   // A missing or nonsense event length (end at or before start) falls back to two hours.
@@ -918,10 +921,20 @@ export async function finalize(db: Db, deps: AgentDeps, planId: string) {
   if (plan.calendarEventId !== "none" && plan.calendarEventId !== "deleted") {
     const names = await getUserNames(db, going.map((p) => p.userId));
     const brief = await planBrief(db, plan);
+    const [listed] = plan.eventId
+      ? await db.select({ source: schema.events.source, tags: schema.events.tags }).from(schema.events).where(eq(schema.events.id, plan.eventId))
+      : [];
     written = await deps.writeCalendarEvent(plan.organizerId, {
       id: calendarEventIdFor(plan.id),
       summary: plan.title,
-      description: [brief.event?.url ? `Tickets / RSVP: ${brief.event.url}` : null, "Planned by your Buddies."].filter(Boolean).join("\n"),
+      description: [
+        brief.event?.url ? `Tickets / RSVP: ${brief.event.url}` : null,
+        // Everyone said yes, so it still goes on the calendar, with a warning.
+        listed?.tags.includes(UNAVAILABLE_TAG) ? "This event may have changed or been cancelled. Check the link before you go." : null,
+        "Planned by your Buddies.",
+        // Its terms ask for this; the Calendar tab also reads it (calendar/merge.ts).
+        listed?.source === "jambase" ? JAMBASE_CREDIT : null,
+      ].filter(Boolean).join("\n"),
       location: brief.event?.venue ?? undefined,
       start: plan.finalStart,
       end: plan.finalEnd,

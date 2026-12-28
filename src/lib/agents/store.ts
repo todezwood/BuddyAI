@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "dr
 import { schema, type Db } from "@/lib/db";
 import type { PlanSlot } from "@/lib/db/schema";
 import { firstName } from "./decide";
+import { UNAVAILABLE_TAG } from "@/lib/events/types";
 import { PAYLOADS, type MessageKind, type PlanBrief } from "./schemas";
 import type { Exec, Tx } from "./queue";
 import { TIME_ZONE } from "./slots";
@@ -99,7 +100,7 @@ export async function planBrief(exec: Exec, plan: Plan): Promise<PlanBrief> {
         priceCents: e.priceCents,
         // Luma tags are whatever someone last searched for (event rows are shared), so they're
         // private text, not facts about the event; other sources' tags are their genres.
-        tags: e.source === "luma" ? [] : e.tags,
+        tags: e.source === "luma" ? [] : e.tags.filter((t) => t !== UNAVAILABLE_TAG),
         url: e.url,
       };
     }
@@ -132,7 +133,7 @@ export type PlanView = {
   attending: boolean;
   slot: PlanSlot | null;
   when: string | null;
-  event: { title: string; url: string; source: string; venue: string | null; priceCents: number | null; coverUrl: string | null } | null;
+  event: { title: string; url: string; source: string; venue: string | null; priceCents: number | null; coverUrl: string | null; unavailable?: boolean } | null;
   organizerName: string;
   // Other people going, by first name: only attendees who haven't declined.
   others: string[];
@@ -165,7 +166,10 @@ async function toView(exec: Exec, plan: Plan, participants: Participant[], viewe
   let event: PlanView["event"] = null;
   if (plan.eventId) {
     const [e] = await exec.select().from(schema.events).where(eq(schema.events.id, plan.eventId));
-    if (e) event = { title: e.title, url: e.url, source: e.source, venue: e.venue, priceCents: e.priceCents, coverUrl: e.coverUrl };
+    if (e) {
+      event = { title: e.title, url: e.url, source: e.source, venue: e.venue, priceCents: e.priceCents, coverUrl: e.coverUrl };
+      if (e.tags.includes(UNAVAILABLE_TAG)) event.unavailable = true;
+    }
   }
   const slot = plan.finalStart && plan.finalEnd ? { start: plan.finalStart.toISOString(), end: plan.finalEnd.toISOString() } : null;
   const status: PlanView["status"] =

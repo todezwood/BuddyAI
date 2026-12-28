@@ -170,7 +170,7 @@ are never logged.
 4. Secret Manager: `database-url` (the pooler URI plus
    `?sslmode=verify-full&sslrootcert=certs/supabase-ca.crt`), `session-password`,
    `anthropic-api-key`, `google-client-secret`, `spotify-client-secret`, `SPOTIFY_CLIENT_ID`,
-   `SEATGEEK_CLIENT_ID`, `DEEPGRAM_API_KEY`. The service account `buddy-run` has
+   `SEATGEEK_CLIENT_ID`, `DEEPGRAM_API_KEY`, and `JAMBASE_API_KEY` (optional). The service account `buddy-run` has
    `roles/secretmanager.secretAccessor`. Each secret is mapped to the env var of the same meaning
    with `gcloud run services update buddy --update-secrets NAME=secret:latest`. A new secret
    version only takes effect on the next revision (any deploy or update).
@@ -221,6 +221,7 @@ hours, the first time someone searches after that window, and then searched ther
 | Source | Covers | How |
 |---|---|---|
 | SeatGeek | sports, concerts, theater, comedy (Bay Area) | API; needs the Secret `SEATGEEK_CLIENT_ID` (off without it) |
+| JamBase | concerts on DICE, See Tickets, Tixr, AXS, Ticketmaster and others (Bay Area) | API; needs the Secret `JAMBASE_API_KEY` (off without it) |
 | Alamo Drafthouse New Mission | movies | the undocumented schedule JSON its own site loads (terms unread; like RA, ask before a real launch) |
 | Fort Mason Center, SF Botanical Garden, JCCSF, SFFILM | arts, food, gardens, talks, film | The Events Calendar's public API |
 | UCSF, Stanford | public talks and campus arts | Localist's public API |
@@ -231,7 +232,34 @@ Fetches are https only, time out, and are size-capped. Rows are never deleted, b
 at them. These Sources only answer chat searches; Buddy's suggestions to friends don't use them.
 SeatGeek's 45 days are pulled in three date slices of up to 500 events each, so a busy week can't
 push later weeks out. In chat, a search by the user's Spotify artists also matches SeatGeek's
-concert lineups; the Calendar suggestions and the scout still use RA and Ticketmaster only.
+and JamBase's concert lineups; the Calendar suggestions and the scout still use RA and Ticketmaster only.
+
+In chat it's one search: Buddy talks about the events, every event it recommends has a card with its
+link, and it names a Source only when asked.
+
+**JamBase** (`feeds/jambase.ts`) brings in DICE, whose own API is for promoters only.
+
+- **Cost:** the free Developer plan has 1,000 calls a month and then bills 5¢ a call without
+  stopping. Buddy makes one pull a day (about 5 calls). It makes at most 3 pulls of 8 pages in any 24
+  hours even if they fail, writes each down before starting, and pulls only when JamBase's free
+  `/quota` call shows at least 50 calls left. The trial key is for local evaluation, and a commercial
+  launch needs a paid plan.
+- **Its terms:** links are kept exactly as sent, and "Concert data by JamBase" is shown once, small,
+  on pages with its data and in Google Calendar events for its shows.
+- **Cancelled or removed shows** are tagged `unavailable`: hidden from searches and new plans, and
+  marked "No longer listed" on old cards.
+- **Off switch:** remove the Secret from the service.
+- **Leaving JamBase:** its terms require deleting its data within 30 days. After removing the key:
+
+  ```sql
+  DELETE FROM events e WHERE source = 'jambase'
+    AND NOT EXISTS (SELECT 1 FROM plans p WHERE p.event_id = e.id)
+    AND NOT EXISTS (SELECT 1 FROM invitations i WHERE i.event_id = e.id);
+  UPDATE events SET title = 'Past event', url = 'https://www.jambase.com', venue = NULL,
+    cover_url = NULL, tags = '["unavailable"]', lineup = '[]' WHERE source = 'jambase';
+  ```
+
+  Event titles also remain in saved chats and plans.
 
 **Places** (`src/lib/places/`): restaurants, bars, cafes, parks and other spots with no date come
 from Google Maps through `find_places`, using Google's Maps Experience agent tools (Google's

@@ -47,6 +47,13 @@ Style: warm, casual and brief, like a friend who knows the city. Plain text only
 const PLACES_PROMPT = `
 - For somewhere to eat, drink or go with no set date (a restaurant, bar, cafe, park), use find_places. Its results have no cards: name each pick exactly as the result writes it and say why it fits. The Google Maps links appear under your reply on their own. Say only what the result says about a place (rating, price, hours, what people say): don't add details like reservations, wait times or reviews from memory, and if the user asks for one the result doesn't give, say Google Maps didn't say.`;
 
+// Many Sources, one search: what Buddy says is about the events, and the cards carry the links.
+const CARDS_RULE = "Don't repeat the date, place or price; the cards show those.";
+const ONE_SEARCH_PROMPT = `
+- Talk about what you found as one search of your own: "I found three shows", never which site or app it came from, and don't list where you looked, even when nothing turned up. If part of a search failed, just say you may be missing a few things.
+- Every event you recommend needs its card, because the card has the link to it. Never describe an event and leave them to go find it. If they ask for a link, show that event's card again.
+- Only if they ask where something came from, tell them truthfully, from the result's source and tickets_at. The one other time to name a service is when they need to connect it.`;
+
 // With SOURCES_V2 on, the prompt names the tools Buddy actually has (src/lib/sources). Off, it's
 // SYSTEM_PROMPT exactly, so production is unchanged until the flag is set.
 export function systemPrompt() {
@@ -54,7 +61,7 @@ export function systemPrompt() {
   const prompt = SYSTEM_PROMPT.replace("Pass after/before to search_luma_events", "Pass after/before to find_listings").replace(
     "Show your picks with show_event_cards",
     "Show your picks with show_listing_cards",
-  );
+  ).replace(CARDS_RULE, `${CARDS_RULE}${ONE_SEARCH_PROMPT}`);
   if (!placesEnabled()) return prompt;
   const anchor = "working from today's date.";
   return prompt.replace(anchor, `${anchor}${PLACES_PROMPT}`);

@@ -15,6 +15,8 @@ export type EventCard = {
   priceCents: number | null;
   soldOut: boolean;
   coverUrl: string | null;
+  // Cancelled, postponed or taken down since it was found.
+  unavailable?: boolean;
 };
 
 // A plan waiting for the user to confirm who's asked (see plan_drafts). state "expired" is a

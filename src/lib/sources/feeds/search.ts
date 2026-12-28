@@ -1,5 +1,7 @@
 import { formatDay, formatWhen } from "@/app/_components/format";
+import { ticketSite } from "@/lib/events/links";
 import type { NormalizedEvent } from "@/lib/events/types";
+import { showKey } from "../same-show";
 import type { ListingSummary } from "../types";
 import { ALL_DAY_TAG } from "./common";
 
@@ -27,6 +29,8 @@ export function summarizeFeedEvent(e: NormalizedEvent & { lineup?: string[] }): 
     where: e.venue ?? e.neighborhood,
     price: price(e.priceCents),
     soldOut: e.soldOut || undefined,
+    tickets_at: e.source === "jambase" ? (ticketSite(e.url) ?? undefined) : undefined,
+    show: showKey(e),
   };
 }
 

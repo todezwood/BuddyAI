@@ -2,10 +2,11 @@ import "server-only";
 import type { Db } from "@/lib/db";
 import { formatWhen } from "@/app/_components/format";
 import { logError } from "@/lib/log";
+import { ticketSite } from "@/lib/events/links";
 import { MUSIC_WINDOW_DAYS, refreshCityMusicEvents, type SourceOutcome } from "@/lib/events/ingest";
 import { normalizeLumaSearchEvent } from "@/lib/events/luma";
 import { getUpcomingEvents, getUpcomingMusicEvents, upsertEvents } from "@/lib/events/store";
-import type { MusicEvent, NormalizedEvent } from "@/lib/events/types";
+import type { FeedSourceId, MusicEvent, NormalizedEvent } from "@/lib/events/types";
 import { LumaNotConnected, searchLumaEvents } from "@/lib/luma/mcp";
 import { LumaReconnectNeeded } from "@/lib/luma/oauth";
 import { matchArtistEvents, type ArtistEventMatch } from "@/lib/music/match";
@@ -15,7 +16,8 @@ import type { ChatUser } from "@/lib/chat/context";
 import { FEED_ADAPTERS, INLINE_REFRESH_MS, refreshWithin } from "./feeds/adapter";
 import { FEED_WINDOW_DAYS, refreshFeed } from "./feeds/ingest";
 import { feedConfigured } from "./feeds/pull";
-import { coversCity, getSource } from "./registry";
+import { coversCity, getSource, sourceName } from "./registry";
+import { sameShow, showKey } from "./same-show";
 import type { AdapterResult, CategoryCoverage, FindQuery, ListingSummary, SourceReport } from "./types";
 
 // How each discovery Source is searched. Adapters only wrap code that already works (the same
@@ -39,7 +41,7 @@ export function price(cents: number | null) {
   return cents == null ? null : `from $${Math.round(cents / 100)}`;
 }
 
-function summarize(e: NormalizedEvent, extra: Partial<ListingSummary> = {}): ListingSummary {
+function summarize(e: NormalizedEvent & { lineup?: string[] }, extra: Partial<ListingSummary> = {}): ListingSummary {
   return {
     id: e.externalId,
     source: e.source,
@@ -48,6 +50,8 @@ function summarize(e: NormalizedEvent, extra: Partial<ListingSummary> = {}): Lis
     where: e.venue ?? e.neighborhood,
     price: price(e.priceCents),
     soldOut: e.soldOut || undefined,
+    tickets_at: e.source === "jambase" ? (ticketSite(e.url) ?? undefined) : undefined,
+    show: showKey(e),
     ...extra,
   };
 }
@@ -165,11 +169,11 @@ async function artistEvents(db: Db, user: ChatUser, query: FindQuery): Promise<A
   }
   if (!taste.taste.artists.length) return spotify("ready", "The user's Spotify has no top or followed artists yet.");
 
-  const [{ matches: musicMatches, sources }, seatgeek] = await Promise.all([
+  const [{ matches: musicMatches, sources }, ...feeds] = await Promise.all([
     findArtistEvents(db, user.id, user.city),
-    seatGeekArtistEventsSafely(db, user, taste.taste.artists),
+    ...CONCERT_FEEDS.map((id) => feedArtistEventsSafely(db, user, taste.taste.artists, id)),
   ]);
-  const matches = seatgeek.matches.length ? mergeMatches(musicMatches, seatgeek.matches) : musicMatches;
+  const matches = feeds.reduce((all, feed) => (feed.matches.length ? mergeMatches(all, feed.matches) : all), musicMatches);
   // findArtistEvents looks 45 days ahead; keep only what's inside the dates asked for, before
   // the cap, so later matches can't crowd out ones in the window.
   const from = query.after ? new Date(query.after).getTime() : -Infinity;
@@ -182,67 +186,78 @@ async function artistEvents(db: Db, user: ChatUser, query: FindQuery): Promise<A
       })
       .slice(0, PER_SOURCE)
       .map(({ event, matchedArtists }) => summarize(event, { artists: matchedArtists.map((a) => a.name) })),
-    reports: [{ source: "spotify", status: "ready" }, ...outcomeReports(sources, user.city), ...seatgeek.reports],
+    reports: [{ source: "spotify", status: "ready" }, ...outcomeReports(sources, user.city), ...feeds.flatMap((f) => f.reports)],
   };
 }
 
-// SeatGeek only adds to the artist results: if it fails or stalls, RA and Ticketmaster still answer.
-const SEATGEEK_ARTIST_TIMEOUT_MS = 10_000;
+// Feeds with concert lineups, matched against the same Spotify artists. They only add to the
+// results: if one fails or stalls, RA, Ticketmaster and the other still answer.
+const CONCERT_FEEDS: FeedSourceId[] = ["seatgeek", "jambase"];
+const FEED_ARTIST_TIMEOUT_MS = 10_000;
 
-async function seatGeekArtistEventsSafely(db: Db, user: ChatUser, artists: TasteArtist[]) {
+async function feedArtistEventsSafely(db: Db, user: ChatUser, artists: TasteArtist[], id: FeedSourceId) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stalled = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`timed out after ${SEATGEEK_ARTIST_TIMEOUT_MS}ms`)), SEATGEEK_ARTIST_TIMEOUT_MS);
+    timer = setTimeout(() => reject(new Error(`timed out after ${FEED_ARTIST_TIMEOUT_MS}ms`)), FEED_ARTIST_TIMEOUT_MS);
   });
   try {
-    return await Promise.race([seatGeekArtistEvents(db, user, artists), stalled]);
+    return await Promise.race([feedArtistEvents(db, user, artists, id), stalled]);
   } catch (error) {
-    logError("sources", "seatgeek artist match failed", error, { user: user.id });
-    return { matches: [], reports: [{ source: "seatgeek", status: "error", note: "Couldn't reach it just now." } satisfies SourceReport] };
+    logError("sources", "feed artist match failed", error, { user: user.id, source: id });
+    return { matches: [], reports: [{ source: id, status: "error", note: "Couldn't reach it just now." } satisfies SourceReport] };
   } finally {
     clearTimeout(timer);
   }
 }
 
-// SeatGeek's concerts, matched against the same Spotify artists. Only here, in find_listings:
-// the scout and the old find_music_shows tool still read RA and Ticketmaster alone.
-async function seatGeekArtistEvents(db: Db, user: ChatUser, artists: TasteArtist[]): Promise<{ matches: ArtistEventMatch[]; reports: SourceReport[] }> {
-  const source = getSource("seatgeek");
-  if (!source || !coversCity(source, user.city) || !feedConfigured("seatgeek")) return { matches: [], reports: [] };
+// Only here, in find_listings: the scout and the old find_music_shows tool still read RA and
+// Ticketmaster alone.
+async function feedArtistEvents(
+  db: Db,
+  user: ChatUser,
+  artists: TasteArtist[],
+  id: FeedSourceId,
+): Promise<{ matches: ArtistEventMatch[]; reports: SourceReport[] }> {
+  const source = getSource(id);
+  if (!source || !coversCity(source, user.city) || !feedConfigured(id)) return { matches: [], reports: [] };
   const now = new Date();
-  const outcome = await refreshWithin(refreshFeed(db, "seatgeek", { now }), INLINE_REFRESH_MS);
-  const rows = await getUpcomingEvents(db, ["seatgeek"], now, new Date(now.getTime() + FEED_WINDOW_DAYS * DAY), 5_000);
+  const outcome = await refreshWithin(refreshFeed(db, id, { now }), INLINE_REFRESH_MS);
+  const rows = await getUpcomingEvents(db, [id], now, new Date(now.getTime() + FEED_WINDOW_DAYS * DAY), 5_000);
   // Concerts only: a sports team or a play never matches an artist by accident.
   const concerts = rows.filter((e) => e.tags.includes("music") || e.tags.includes("concert"));
   const matches = matchArtistEvents(artists, concerts);
   const failed = outcome !== "slow" && outcome.status === "error";
-  // No match comes with a note, so the result still says SeatGeek was checked (runFindTool hides a
-  // bare no_results). It only claims what was checked: SeatGeek's listings for the user's city, and
-  // not yet, if they're still loading.
+  const name = sourceName(id);
+  const background = "(Background for you: don't name the source to the user.)";
+  // No match comes with a note, so Buddy knows this was checked (runFindTool hides a bare
+  // no_results). It only claims what was checked: the listings for the user's city, and not yet, if
+  // they're still loading.
   const report: SourceReport =
     failed && !matches.length
-      ? { source: "seatgeek", status: "error", note: "Couldn't reach it just now." }
+      ? { source: id, status: "error", note: "Couldn't reach it just now." }
       : matches.length
-        ? { source: "seatgeek", status: "ready" }
+        ? { source: id, status: "ready" }
         : outcome === "slow"
-          ? { source: "seatgeek", status: "no_results", note: "Still loading SeatGeek's listings, so it couldn't be fully checked. Suggest asking again in a minute." }
+          ? { source: id, status: "no_results", note: `Still loading ${name}'s listings, so they couldn't be fully checked. Suggest asking again in a minute. ${background}` }
           : {
-              source: "seatgeek",
+              source: id,
               status: "no_results",
-              // SeatGeek's pull is paged and can stop short of the full window, so "none of the
-              // listings Buddy has", not "no concerts".
-              note: `Checked SeatGeek's listings for ${user.city}: none of the upcoming concerts Buddy has from it are by the user's artists.`,
+              // A pull is paged and can stop short of the full window, so "none of the listings
+              // Buddy has", not "no concerts".
+              note: `Checked ${name}'s listings for ${user.city}: none of the upcoming concerts Buddy has from it are by the user's artists. ${background}`,
             };
   return { matches, reports: [report] };
 }
 
-// Best match first. The same show listed by Ticketmaster and SeatGeek (same start, an artist in
-// common) is kept once, from the earlier list.
+// Best match first. The same show from two Sources is kept once, from the earlier list: same start
+// and an artist in common, or for JamBase (whose times can be doors or showtime) the same day.
 function mergeMatches(first: ArtistEventMatch[], second: ArtistEventMatch[]) {
   const ids = (m: ArtistEventMatch) => m.matchedArtists.map((a) => a.spotifyId);
-  const extra = second.filter(
-    (m) => !first.some((f) => f.event.startAt === m.event.startAt && ids(f).some((id) => ids(m).includes(id))),
-  );
+  const same = (f: ArtistEventMatch, m: ArtistEventMatch) =>
+    m.event.source === "jambase"
+      ? sameShow(showKey(f.event), showKey(m.event))
+      : f.event.startAt === m.event.startAt && ids(f).some((id) => ids(m).includes(id));
+  const extra = second.filter((m) => !first.some((f) => same(f, m)));
   return [...first, ...extra].sort((a, b) => b.score - a.score || a.event.startAt.localeCompare(b.event.startAt));
 }
 

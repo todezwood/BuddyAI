@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { findJamBasePlanLink } from "@/lib/calendar/merge";
 import { schema, type Db } from "@/lib/db";
 import { calendarEventIdFor, respondToPlan, startPlan } from "./coordinator";
 import type { AgentDeps } from "./deps";
@@ -696,6 +697,43 @@ describe("agent network: going ahead when the organizer is busy", () => {
     expect(plan.round).toBe(2);
     expect(plan.status).toBe("proposed");
     expect(["2026-12-08", "2026-12-11"]).toContain(dayOf(plan.finalStart!));
+  });
+});
+
+describe("agent network: an event from JamBase", () => {
+  async function planned() {
+    const { db, alex, jordan } = await network();
+    const event = await addConcert(db);
+    await db.update(schema.events).set({ source: "jambase", externalId: "jambase:1", url: "https://link.dice.fm/x" }).where(eq(schema.events.id, event.id));
+    const { decider } = fakeDecider();
+    const { deps, written } = makeDeps({ decider, now: NOW });
+    return { db, alex, jordan, event, deps, written };
+  }
+  const takeDown = (db: Db, id: string) => db.update(schema.events).set({ tags: ["concert", "unavailable"] }).where(eq(schema.events.id, id));
+
+  it("starts no plan for one that was taken down", async () => {
+    const { db, alex, event, deps } = await planned();
+    await takeDown(db, event.id);
+    expect(await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "jambase:1" })).toEqual({ kind: "event_not_found" });
+  });
+
+  it("writes the credit, and a warning if it was taken down after everyone agreed", async () => {
+    const { db, alex, jordan, event, deps, written } = await planned();
+    await startPlan(db, deps, { organizerId: alex, origin: "chat", eventRef: "jambase:1", friendNames: ["Jordan"] });
+    await settle(db, deps);
+    const planId = (await listMyPlans(db, alex))[0].id;
+    await takeDown(db, event.id);
+    expect((await listMyPlans(db, alex))[0].event?.unavailable).toBe(true);
+    await answer(db, deps, jordan, planId, "accept");
+    await answer(db, deps, alex, planId, "accept");
+    await settle(db, deps);
+    expect(written).toHaveLength(1);
+    const { id, description } = written[0][1];
+    expect(description).toBe(
+      "Tickets / RSVP: https://link.dice.fm/x\nThis event may have changed or been cancelled. Check the link before you go.\nPlanned by your Buddies.\nConcert data by JamBase",
+    );
+    // What the Calendar tab reads back from Google.
+    expect(findJamBasePlanLink({ id, description, start: {} } as never)).toBe("https://link.dice.fm/x");
   });
 });
 
