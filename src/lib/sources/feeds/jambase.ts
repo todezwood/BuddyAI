@@ -41,8 +41,18 @@ export type JamBaseEvent = {
   location?: { name?: unknown; address?: { "x-timezone"?: unknown } | null } | null;
 };
 
-// Some names arrive encoded twice ("Big Sandy &amp;amp; His Fly-Rite Boys").
-const text = (value: unknown, max: number) => cleanText(typeof value === "string" ? decodeEntities(value) : value, max);
+// Some names arrive HTML-encoded several times over ("Big Sandy &amp;amp;amp; His Fly-Rite Boys"),
+// so they're decoded until nothing changes, within a limit.
+function text(value: unknown, max: number) {
+  if (typeof value !== "string") return null;
+  let decoded = value;
+  for (let i = 0; i < 6; i++) {
+    const next = decodeEntities(decoded);
+    if (next === decoded) break;
+    decoded = next;
+  }
+  return cleanText(decoded, max);
+}
 
 const list = <T>(value: unknown) => (Array.isArray(value) ? value : []) as T[];
 

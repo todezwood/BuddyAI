@@ -89,8 +89,8 @@ describe("reading a JamBase event", () => {
     expect(ny.startAt).toBe("2027-01-09T01:00:00.000Z");
   });
 
-  it("decodes names, including ones encoded twice", () => {
-    for (const name of ["Big Sandy & His Boys", "Big Sandy &amp; His Boys", "Big Sandy &amp;amp; His Boys"]) {
+  it("decodes names, however many times they were encoded", () => {
+    for (const name of ["Big Sandy & His Boys", "Big Sandy &amp; His Boys", "Big Sandy &amp;amp; His Boys", "Big Sandy &amp;amp;amp; His Boys", "Big Sandy &amp;amp;amp;amp; His Boys"]) {
       const e = normalizeJamBaseEvent(show(1, { name: `${name} at The Knockout`, performer: [{ name }] }))!;
       expect([e.title, e.lineup?.[0]]).toEqual(["Big Sandy & His Boys", "Big Sandy & His Boys"]);
     }
